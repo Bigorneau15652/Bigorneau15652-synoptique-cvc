@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synoptique CVC - éditeur de schémas de principe</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="topbar" aria-label="Barre d'outils"></header>
+
+<main id="work">
+  <svg id="cv" xmlns="http://www.w3.org/2000/svg" tabindex="0" aria-label="Zone de dessin">
+    <defs>
+      <pattern id="gridpat" patternUnits="userSpaceOnUse" width="5" height="5"></pattern>
+    </defs>
+    <g id="world">
+      <g id="gsheet"></g>
+      <rect id="gridrect" x="0" y="0" width="10" height="10" fill="url(#gridpat)" pointer-events="none"></rect>
+      <g id="gobjs"></g>
+      <g id="gjunc" pointer-events="none"></g>
+      <g id="gtb"></g>
+      <g id="govl"></g>
+    </g>
+  </svg>
+
+  <div id="zoomctl" role="group" aria-label="Zoom"></div>
+  <div id="props" hidden></div>
+  <div id="status"></div>
+  <div id="edtext" hidden><textarea rows="3" spellcheck="false"></textarea><span>Ctrl+Entrée pour valider</span></div>
+  <div id="toast" hidden></div>
+</main>
+
+<aside id="palette" aria-label="Bibliothèque de pictogrammes">
+  <div class="ph">
+    <input id="q" type="search" placeholder="Rechercher un picto…" autocomplete="off" aria-label="Rechercher un pictogramme">
+  </div>
+  <div id="plist"></div>
+  <div class="pf">
+    <button id="btnImportSvg" type="button">Importer un picto SVG…</button>
+  </div>
+</aside>
+
+<div id="modal" hidden></div>
+<input type="file" id="fileOpen" accept=".json,application/json" hidden>
+<input type="file" id="fileSvg" accept=".svg,image/svg+xml" multiple hidden>
+<input type="file" id="fileLogo" accept="image/*" hidden>
+
+<script src="js/symbols.js"></script>
+<script src="js/pdf.js"></script>
+<script src="js/model.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

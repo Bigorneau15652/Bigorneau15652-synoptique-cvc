@@ -77,9 +77,12 @@ button { cursor: pointer; }
 #gobjs, #gtb { cursor: default; }
 #cv.cross #gobjs { cursor: crosshair; }
 #govl .hnd { fill: #fff; stroke: var(--accent); vector-effect: non-scaling-stroke; stroke-width: 1.5px; cursor: pointer; }
-#govl .rot { fill: #22b14c; stroke: #fff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: grab; }
-#govl .rot:hover { fill: #178a38; }
-#govl .rotln { stroke: #22b14c; stroke-width: 1.2px; vector-effect: non-scaling-stroke; pointer-events: none; }
+#govl .rot { cursor: grab; }
+#govl .rot circle { fill: #fff; stroke: #5b6672; stroke-width: 1.2px; }
+#govl .rot path { fill: none; stroke: #1c2630; stroke-width: 1.8px; stroke-linecap: round; }
+#govl .rot path.hd { fill: #1c2630; stroke-width: .6px; stroke-linejoin: round; }
+#govl .rot:hover circle { fill: var(--accent-soft); stroke: var(--accent); }
+#govl .rotln { stroke: #5b6672; stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
 #govl .selbox { fill: none; stroke: var(--accent); stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; stroke-width: 1px; pointer-events: none; }
 #govl .band { fill: rgba(20, 86, 184, .08); stroke: var(--accent); stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
 #govl .port { fill: rgba(20, 86, 184, .18); stroke: var(--accent); stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
@@ -98,9 +101,13 @@ button { cursor: pointer; }
 #tablist { display: flex; align-items: stretch; gap: 2px; overflow-x: auto; max-width: 60%; scrollbar-width: thin; }
 #tabs .tab { border: 0; border-bottom: 3px solid transparent; background: transparent; padding: 0 14px; white-space: nowrap; color: var(--muted); font-size: 13px; }
 #tabs .tab:hover { background: var(--panel2); color: var(--text); }
+#tabs .tab { cursor: grab; user-select: none; -webkit-user-select: none; }
+#tabs .tab.dragging { opacity: .55; }
+#tabs .tab.dropl { box-shadow: inset 3px 0 0 var(--accent); }
+#tabs .tab.dropr { box-shadow: inset -3px 0 0 var(--accent); }
 #tabs .tab.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; background: var(--accent-soft); }
-#tabadd, #tabmenu { border: 0; background: transparent; width: 32px; font-size: 18px; color: var(--muted); }
-#tabadd:hover, #tabmenu:hover { background: var(--panel2); color: var(--text); }
+#tabadd { border: 0; background: transparent; width: 32px; font-size: 18px; color: var(--muted); }
+#tabadd:hover { background: var(--panel2); color: var(--text); }
 #tabs .sp { flex: 1; }
 #savestate { border: 0; background: transparent; padding: 0 10px; font-size: 12px; color: var(--muted); border-radius: 6px; margin: 4px 0; }
 #savestate:hover { background: var(--panel2); }

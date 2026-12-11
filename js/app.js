@@ -647,12 +647,16 @@
     for (const id of sel) {
       const o = byId(id); if (!o) continue;
       const b = M.bboxObj(o, doc), pad = 1.2;
-      s += `<rect class="selbox" x="${b[0] - pad}" y="${b[1] - pad}" width="${b[2] - b[0] + 2 * pad}" height="${b[3] - b[1] + 2 * pad}"/>`;
+      if (o.type === `text`) {
+        const t = M.textInfo(o), af = o.align === `middle` ? 0.5 : (o.align === `end` ? 1 : 0);
+        s += `<rect class="selbox" x="${r2(o.x - t.w * af - pad)}" y="${r2(o.y - pad)}" width="${r2(t.w + 2 * pad)}" height="${r2(t.h + 2 * pad)}" transform="rotate(${o.rot || 0} ${o.x} ${o.y})"/>`;
+      } else s += `<rect class="selbox" x="${b[0] - pad}" y="${b[1] - pad}" width="${b[2] - b[0] + 2 * pad}" height="${b[3] - b[1] + 2 * pad}"/>`;
       if (sel.size === 1 && tool === `select`) {
         if (o.type === `line`) o.pts.forEach((p, i) => { s += `<rect class="hnd" data-h="v${i}" x="${p[0] - h}" y="${p[1] - h}" width="${2 * h}" height="${2 * h}"/>`; });
         if (o.type === `symbol` || o.type === `text`) {
-          const cx = (b[0] + b[2]) / 2, top = b[1] - pad, hy = top - 16 / z;
-          s += `<line class="rotln" x1="${r2(cx)}" y1="${r2(top)}" x2="${r2(cx)}" y2="${r2(hy)}"/><circle class="rot" data-h="rot" cx="${r2(cx)}" cy="${r2(hy)}" r="${6 / z}"><title>Rotation : attrapez et tournez (Alt : angle libre)</title></circle>`;
+          const A = M.rotAnchor(o), g = 20 / z, hx = A.bx + A.ux * g, hy = A.by + A.uy * g;
+          s += `<line class="rotln" x1="${r2(A.bx)}" y1="${r2(A.by)}" x2="${r2(hx)}" y2="${r2(hy)}"/>` +
+            `<g class="rot" data-h="rot" transform="translate(${r2(hx)} ${r2(hy)}) scale(${r2(1.25 / z * 1000) / 1000})"><title>Rotation : attrapez et tournez (Alt : angle libre)</title><circle r="11"/><path d="M-4.300 -2.500A5 5 0 1 0 4.300 -2.500"/><path class="hd" d="M6.400 -3.700L2.200 -1.300L2.800 -5.100Z"/></g>`;
         }
         if (o.type === `rect`) [[o.x, o.y, `nw`], [o.x + o.rw, o.y, `ne`], [o.x + o.rw, o.y + o.rh, `se`], [o.x, o.y + o.rh, `sw`]].forEach((c) => { s += `<rect class="hnd" data-h="${c[2]}" x="${c[0] - h}" y="${c[1] - h}" width="${2 * h}" height="${2 * h}"/>`; });
       }
@@ -1003,7 +1007,7 @@
      ============================================================ */
   function renderTabs() {
     const box = $(`#tablist`); if (!box) return;
-    box.innerHTML = doc.pages.map((p, i) => `<button class="tab${i === doc.cur ? ` on` : ``}" data-i="${i}" title="Clic : afficher. Double-clic : renommer. Clic droit : plus d'actions">${M.esc(p.name)}</button>`).join(``);
+    box.innerHTML = doc.pages.map((p, i) => `<button class="tab${i === doc.cur ? ` on` : ``}" data-i="${i}" title="Clic : afficher. Glisser : déplacer. Double-clic : renommer. Clic droit : menu">${M.esc(p.name)}</button>`).join(``);
     const on = box.querySelector(`.tab.on`); if (on && on.scrollIntoView) on.scrollIntoView({ block: `nearest`, inline: `nearest` });
   }
   function switchPage(i) {
@@ -1042,12 +1046,12 @@
     sel = new Set();
     commit(); renderAll(); renderSheet(); fitSheet(); syncToolbar(); renderProps(); renderTabs();
   }
-  function movePage(i, dir) {
-    const j = i + dir;
-    if (j < 0 || j >= doc.pages.length) return;
+  function movePage(i, j) {
+    if (j === i || j < 0 || j >= doc.pages.length) return;
     M.flush(doc);
     const curPg = doc.pages[doc.cur];
-    const t = doc.pages[i]; doc.pages[i] = doc.pages[j]; doc.pages[j] = t;
+    const pg = doc.pages.splice(i, 1)[0];
+    doc.pages.splice(j, 0, pg);
     M.activate(doc, doc.pages.indexOf(curPg));
     commit(); renderTabs(); renderAll();
   }
@@ -1062,12 +1066,11 @@
     pop = document.createElement(`div`);
     pop.className = `pop`; pop.dataset.id = `tab`;
     const mi = (a, label) => `<button class="menu-item" data-a="${a}">${label}</button>`;
-    pop.innerHTML = mi(`rename`, `Renommer…`) + mi(`dup`, `Dupliquer la feuille`) + mi(`left`, `Déplacer vers la gauche`) + mi(`right`, `Déplacer vers la droite`) + `<hr>` + mi(`del`, `Supprimer la feuille…`);
+    pop.innerHTML = mi(`rename`, `Renommer…`) + mi(`dup`, `Dupliquer`) + mi(`del`, `Supprimer…`);
     pop.addEventListener(`click`, (e) => {
       const b = e.target.closest(`[data-a]`); if (!b) return;
       const a = b.dataset.a; closeMenu();
-      if (a === `rename`) renamePage(i); else if (a === `dup`) dupPage(i); else if (a === `left`) movePage(i, -1);
-      else if (a === `right`) movePage(i, 1); else if (a === `del`) delPage(i);
+      if (a === `rename`) renamePage(i); else if (a === `dup`) dupPage(i); else if (a === `del`) delPage(i);
     });
     document.body.appendChild(pop);
     pop.style.left = Math.max(8, Math.min(x, window.innerWidth - pop.offsetWidth - 8)) + `px`;
@@ -1075,11 +1078,31 @@
   }
   function bindTabs() {
     const list = $(`#tablist`);
-    list.addEventListener(`click`, (e) => { const t = e.target.closest(`.tab`); if (t) switchPage(parseInt(t.dataset.i, 10)); });
+    let td = null, tabMoved = false;
+    list.addEventListener(`pointerdown`, (e) => {
+      const t = e.target.closest(`.tab`); if (!t || e.button !== 0) return;
+      td = { i: parseInt(t.dataset.i, 10), x: e.clientX, to: -1, active: false };
+    });
+    window.addEventListener(`pointermove`, (e) => {
+      if (!td) return;
+      if (!td.active && Math.abs(e.clientX - td.x) < 6) return;
+      td.active = true; tabMoved = true;
+      const tabs = $$(`.tab`, list);
+      let to = tabs.length - 1;
+      for (let k = 0; k < tabs.length; k++) { const r = tabs[k].getBoundingClientRect(); if (e.clientX < r.left + r.width / 2) { to = k; break; } }
+      td.to = to;
+      tabs.forEach((t, k) => { t.classList.toggle(`dragging`, k === td.i); t.classList.toggle(`dropl`, k === to && to < td.i); t.classList.toggle(`dropr`, k === to && to > td.i); });
+    });
+    window.addEventListener(`pointerup`, () => {
+      if (!td) return;
+      const d = td; td = null;
+      if (d.active && d.to >= 0 && d.to !== d.i) movePage(d.i, d.to); else if (d.active) renderTabs();
+      setTimeout(() => { tabMoved = false; }, 0);
+    });
+    list.addEventListener(`click`, (e) => { if (tabMoved) return; const t = e.target.closest(`.tab`); if (t) switchPage(parseInt(t.dataset.i, 10)); });
     list.addEventListener(`dblclick`, (e) => { const t = e.target.closest(`.tab`); if (t) renamePage(parseInt(t.dataset.i, 10)); });
     list.addEventListener(`contextmenu`, (e) => { const t = e.target.closest(`.tab`); if (!t) return; e.preventDefault(); tabMenu(parseInt(t.dataset.i, 10), e.clientX, e.clientY); });
     $(`#tabadd`).addEventListener(`click`, addPage);
-    $(`#tabmenu`).addEventListener(`click`, (e) => { const r = e.currentTarget.getBoundingClientRect(); tabMenu(doc.cur, r.left, r.top); });
     $(`#savestate`).addEventListener(`click`, () => {
       if (!hasFS()) return saveFile();
       if (!FS.handle) return chooseFile();

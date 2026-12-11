@@ -37,7 +37,14 @@ button { cursor: pointer; }
 .tb:disabled { opacity: .35; cursor: default; background: transparent; border-color: transparent; }
 .tb svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .tb span { font-size: 12.5px; }
-.tb .caret { width: 8px; height: 8px; stroke-width: 2.4; margin-left: 1px; }
+.tb .caret { width: 8px; height: 8px; stroke-width: 2.4; margin-left: 1px; color: #111; }
+.split { display: inline-flex; flex: none; }
+.split .tb:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; padding: 0 5px; }
+.split .tb.tbc { min-width: 14px; width: 14px; padding: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.split:hover .tb { border-color: var(--line); }
+.split .tb.on + .tb.tbc { background: var(--accent-soft); border-color: #b6cdf0; }
+#gridop { width: 72px; height: 20px; flex: none; accent-color: var(--accent); margin: 0 2px; }
+#gridop:disabled { opacity: .35; }
 #topbar select {
   height: 30px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 0 4px; flex: none;
 }

@@ -10,7 +10,7 @@ Télécharger le dépôt (bouton vert « Code », puis « Download ZIP »), extr
 
 La bande verticale de droite contient la bibliothèque de pictogrammes, classée par thème. Chaque thème se déplie avec la flèche située devant son nom. La barre de recherche en haut de la bande filtre tous les thèmes. Un picto se glisse sur la feuille, ou se place au centre de la vue par un double-clic sur sa vignette. La bibliothèque compte 200 pictos. La recherche porte sur le nom, les abréviations courantes (ECS, PAC, CTA, DRV, Distech, Socomec…) et le nom du thème. Une étoile sur chaque vignette ajoute le picto aux favoris, affichés en tête de liste. Les huit derniers pictos posés sont rappelés dans « Récemment utilisés ». Un survol d'une demi-seconde affiche un aperçu agrandi avec le nom, le thème et le nombre de points de raccordement. Le premier bouton à droite de la recherche bascule entre vignettes et liste, le second replie ou déplie tous les thèmes. La languette située sur le bord droit de l'écran (ou la touche P) replie la bande pour agrandir la zone de dessin.
 
-La bande horizontale du haut regroupe les menus Fichier, Feuille, Cartouche et Légende, puis les outils : sélection, main, trait, cadre, texte et gomme. Viennent ensuite la rotation, le miroir, annuler et rétablir, la couleur, l'épaisseur, le style du trait, la flèche de sens d'écoulement, et enfin les réglages de grille et d'aimantation.
+La bande horizontale du haut regroupe, sous forme d'icônes, les menus Fichier et Feuille puis les boutons Cartouche, Légende et Tableau. Chacun des trois boutons affiche ou masque l'élément d'un clic sur l'icône, et sa petite flèche noire ouvre les options (modifier, supprimer). Viennent ensuite les outils : sélection, main, trait, cadre, texte et gomme. Viennent ensuite la rotation, le miroir, annuler et rétablir, la couleur, l'épaisseur, le style du trait, la flèche de sens d'écoulement, et enfin la grille et l'aimantation. Le bouton de grille change à chaque clic d'état : quadrillage, points, puis grille masquée (icône barrée). Sa flèche ouvre le pas, la couleur et l'aimantation, et la réglette voisine règle l'intensité de la grille ou des points.
 
 Les boutons en bas à droite de la zone de dessin servent à zoomer, dézoomer, recentrer sur la feuille entière ou ajuster la vue au dessin. La molette de la souris zoome aussi. Pour déplacer la vue, maintenir la barre d'espace enfoncée en glissant, ou utiliser l'outil Main.
 
@@ -26,9 +26,9 @@ Un picto sélectionné affiche ses propriétés dans le panneau de gauche : réf
 
 ### Cartouche et légende
 
-Le bouton Cartouche ouvre le formulaire du cartouche (maître d'ouvrage, opération, titre, lot, auteur, phase, date, échelle, numéro de plan, indice) et permet d'importer un logo. Le cartouche se place seul en bas à droite du cadre, quelle que soit la taille de la feuille.
+Le bouton Cartouche affiche ou masque le cartouche de la feuille. Sa flèche, option « Modifier le cartouche », ouvre le formulaire du cartouche (maître d'ouvrage, opération, titre, lot, auteur, phase, date, échelle, numéro de plan, indice) et permet d'importer un logo. Le cartouche se place seul en bas à droite du cadre, quelle que soit la taille de la feuille.
 
-Le bouton Légende crée une légende automatique à partir des pictos et des traits présents sur le dessin. Le texte de chaque ligne se saisit dans le panneau de gauche. Chaque ligne peut être masquée, et la légende peut s'étendre sur plusieurs colonnes.
+Le bouton Légende crée une légende (puis l'affiche ou la masque d'un clic) automatique à partir des pictos et des traits présents sur le dessin. Le texte de chaque ligne se saisit dans le panneau de gauche. Chaque ligne peut être masquée, et la légende peut s'étendre sur plusieurs colonnes.
 
 ### Feuilles multiples
 
@@ -59,7 +59,7 @@ L'export PDF propose toutes les feuilles dans un seul PDF multipage, ou la feuil
 | V, H, L, B, T, E | Sélection, main, trait, cadre, texte, gomme |
 | R, Maj+R | Rotation de 90° dans un sens ou dans l'autre |
 | M | Miroir |
-| G | Afficher ou masquer la grille |
+| G | Changer l'état de la grille (quadrillage, points, masquée) |
 | P | Replier ou afficher la bibliothèque de droite |
 | O | Mode orthogonal |
 | Flèches | Déplacer de 1 mm (Maj : d'un pas de grille) |

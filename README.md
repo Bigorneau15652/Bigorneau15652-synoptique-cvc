@@ -8,7 +8,7 @@ Télécharger le dépôt (bouton vert « Code », puis « Download ZIP »), extr
 
 ## Utilisation
 
-La bande verticale de droite contient la bibliothèque de pictogrammes, classée par thème. Chaque thème se déplie avec la flèche située devant son nom. La barre de recherche en haut de la bande filtre tous les thèmes. Un picto se glisse sur la feuille, ou se place au centre de la vue par un double-clic sur sa vignette.
+La bande verticale de droite contient la bibliothèque de pictogrammes, classée par thème. Chaque thème se déplie avec la flèche située devant son nom. La barre de recherche en haut de la bande filtre tous les thèmes. Un picto se glisse sur la feuille, ou se place au centre de la vue par un double-clic sur sa vignette. La languette située sur le bord droit de l'écran (ou la touche P) replie la bande pour agrandir la zone de dessin.
 
 La bande horizontale du haut regroupe les menus Fichier, Feuille, Cartouche et Légende, puis les outils : sélection, main, trait, cadre, texte et gomme. Viennent ensuite la rotation, le miroir, annuler et rétablir, la couleur, l'épaisseur, le style du trait, la flèche de sens d'écoulement, et enfin les réglages de grille et d'aimantation.
 
@@ -30,13 +30,27 @@ Le bouton Cartouche ouvre le formulaire du cartouche (maître d'ouvrage, opérat
 
 Le bouton Légende crée une légende automatique à partir des pictos et des traits présents sur le dessin. Le texte de chaque ligne se saisit dans le panneau de gauche. Chaque ligne peut être masquée, et la légende peut s'étendre sur plusieurs colonnes.
 
+### Feuilles multiples
+
+Un fichier peut contenir plusieurs feuilles, chacune avec son format, son orientation et son cartouche. Les onglets se trouvent en bas à gauche de la zone de dessin. Le bouton « + » ajoute une feuille qui reprend le format et les champs du cartouche de la feuille active. Un double-clic sur un onglet le renomme. Un clic droit sur l'onglet (ou le bouton « … ») permet de dupliquer, déplacer ou supprimer la feuille. Dans le formulaire du cartouche, une case permet de recopier le maître d'ouvrage, l'opération, le lot, l'auteur, la phase et la date sur toutes les feuilles. Le logo est commun à toutes les feuilles.
+
+### Tableau récapitulatif des équipements
+
+Le bouton Tableau crée un tableau à partir des pictos dont l'étiquette est renseignée (repère, DN, débit, puissance, marque et modèle, note) ou dont la désignation est saisie. La désignation est un champ du panneau de gauche, propre au tableau, qui ne s'affiche pas sur le picto. Le tableau est trié par repère et se met à jour seul. Le panneau de gauche permet de choisir les colonnes, de limiter le tableau à la feuille active ou de l'étendre à toutes les feuilles, et d'exporter le contenu en CSV (séparateur point-virgule, lisible directement dans Excel).
+
+### Rotation à la souris
+
+Un picto ou un texte sélectionné affiche une boule verte au-dessus de sa forme. Il suffit de l'attraper et de tourner d'un côté ou de l'autre. L'angle se cale tous les 15°, et la touche Alt permet un angle libre. Les traits reliés au picto suivent la rotation.
+
 ### Pictos personnalisés
 
 Le bouton « Importer un picto SVG » en bas de la bande de droite ajoute un fichier SVG au thème « Mes pictos (SVG) ». Le picto est redimensionné à 10 mm et dispose de quatre points de raccordement. La bibliothèque personnelle est conservée dans le navigateur et les pictos utilisés sont aussi enregistrés dans les fichiers de dessin.
 
 ### Enregistrer et exporter
 
-Le menu Fichier propose Enregistrer (fichier `.synoptique.json` à garder et à rouvrir plus tard), ainsi que l'export en PDF vectoriel à la taille exacte de la feuille, en SVG et en PNG. Le dernier dessin est aussi conservé automatiquement dans le navigateur.
+Dans Chrome et Edge, l'outil enregistre automatiquement chaque modification dans un fichier `.synoptique.json` que vous choisissez. Le menu Fichier, Nouveau dessin, demande immédiatement l'emplacement du fichier, et Ouvrir un fichier relie le dessin au fichier ouvert. L'indicateur situé en bas à droite de la zone de dessin affiche l'état de l'enregistrement : un clic dessus permet de choisir le fichier ou de le reconnecter après une réouverture du navigateur, qui exige un clic pour des raisons de sécurité. Un fichier ouvert reste inchangé tant que l'autorisation d'écriture n'est pas accordée. Dans Firefox, qui ne permet pas cet enregistrement direct, Ctrl+S télécharge le fichier.
+
+L'export PDF propose toutes les feuilles dans un seul PDF multipage, ou la feuille courante seule. Le SVG et le PNG concernent la feuille courante. Le dernier dessin est en plus conservé dans le navigateur à chaque modification. Les fichiers créés avec la première version de l'outil (une seule feuille) s'ouvrent normalement.
 
 ## Raccourcis clavier
 
@@ -46,6 +60,7 @@ Le menu Fichier propose Enregistrer (fichier `.synoptique.json` à garder et à 
 | R, Maj+R | Rotation de 90° dans un sens ou dans l'autre |
 | M | Miroir |
 | G | Afficher ou masquer la grille |
+| P | Replier ou afficher la bibliothèque de droite |
 | O | Mode orthogonal |
 | Flèches | Déplacer de 1 mm (Maj : d'un pas de grille) |
 | Ctrl+Z, Ctrl+Y | Annuler, rétablir |
@@ -66,6 +81,6 @@ Les textes des normes (ISO 14617, NF EN 12792) sont payants et ne sont pas repro
 | `index.html` | Page de l'outil |
 | `css/style.css` | Mise en forme |
 | `js/symbols.js` | Bibliothèque de pictos et import SVG |
-| `js/model.js` | Modèle du dessin, cartouche, légende, exports |
+| `js/model.js` | Modèle du dessin, feuilles, cartouche, légende, tableau, exports |
 | `js/pdf.js` | Génération du PDF vectoriel |
 | `js/app.js` | Interface et interactions |

@@ -65,7 +65,7 @@ button { cursor: pointer; }
 
 /* ---------- Zone de dessin ---------- */
 #work { position: relative; overflow: hidden; background: var(--bg); }
-#cv { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+#cv { width: 100%; height: calc(100% - 34px); display: block; outline: none; touch-action: none; }
 #cv.hand { cursor: grab; }
 #cv.panning { cursor: grabbing; }
 #cv.cross { cursor: crosshair; }
@@ -77,6 +77,9 @@ button { cursor: pointer; }
 #gobjs, #gtb { cursor: default; }
 #cv.cross #gobjs { cursor: crosshair; }
 #govl .hnd { fill: #fff; stroke: var(--accent); vector-effect: non-scaling-stroke; stroke-width: 1.5px; cursor: pointer; }
+#govl .rot { fill: #22b14c; stroke: #fff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: grab; }
+#govl .rot:hover { fill: #178a38; }
+#govl .rotln { stroke: #22b14c; stroke-width: 1.2px; vector-effect: non-scaling-stroke; pointer-events: none; }
 #govl .selbox { fill: none; stroke: var(--accent); stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; stroke-width: 1px; pointer-events: none; }
 #govl .band { fill: rgba(20, 86, 184, .08); stroke: var(--accent); stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
 #govl .port { fill: rgba(20, 86, 184, .18); stroke: var(--accent); stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
@@ -84,14 +87,37 @@ button { cursor: pointer; }
 #govl .draft { fill: none; stroke-linejoin: round; pointer-events: none; opacity: .75; }
 
 #zoomctl {
-  position: absolute; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 2px; padding: 4px;
+  position: absolute; right: 14px; bottom: 48px; display: flex; align-items: center; gap: 2px; padding: 4px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 3px 12px rgba(20, 30, 45, .16);
 }
 #zoomctl .zv { min-width: 52px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
-#status {
-  position: absolute; left: 12px; bottom: 10px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums;
-  background: rgba(255, 255, 255, .8); padding: 2px 8px; border-radius: 5px; pointer-events: none;
+#tabs {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 34px; display: flex; align-items: stretch; gap: 2px;
+  background: var(--panel); border-top: 1px solid var(--line); padding: 0 6px; z-index: 5;
 }
+#tablist { display: flex; align-items: stretch; gap: 2px; overflow-x: auto; max-width: 60%; scrollbar-width: thin; }
+#tabs .tab { border: 0; border-bottom: 3px solid transparent; background: transparent; padding: 0 14px; white-space: nowrap; color: var(--muted); font-size: 13px; }
+#tabs .tab:hover { background: var(--panel2); color: var(--text); }
+#tabs .tab.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; background: var(--accent-soft); }
+#tabadd, #tabmenu { border: 0; background: transparent; width: 32px; font-size: 18px; color: var(--muted); }
+#tabadd:hover, #tabmenu:hover { background: var(--panel2); color: var(--text); }
+#tabs .sp { flex: 1; }
+#savestate { border: 0; background: transparent; padding: 0 10px; font-size: 12px; color: var(--muted); border-radius: 6px; margin: 4px 0; }
+#savestate:hover { background: var(--panel2); }
+#savestate.ok { color: #1c7a3b; }
+#savestate.warn { color: #a65a00; background: #fff4e0; }
+#savestate.err { color: var(--danger); background: #fde8e6; }
+#status { align-self: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; min-width: 190px; text-align: right; padding: 0 8px; pointer-events: none; }
+#paltoggle {
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 18px; height: 64px; z-index: 6; padding: 0;
+  border: 1px solid var(--line); border-right: 0; border-radius: 8px 0 0 8px; background: var(--panel); box-shadow: -2px 0 8px rgba(20, 30, 45, .12);
+}
+#paltoggle:hover { background: var(--accent-soft); }
+#paltoggle svg { width: 10px; height: 10px; fill: none; stroke: var(--text); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+body.pal-closed #paltoggle svg { transform: rotate(180deg); }
+body.pal-closed { --pal: 0px; }
+body.pal-closed #palette { display: none; }
+body.pal-closed #paltoggle { right: 0; }
 #toast {
   position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: #1c2630; color: #fff;
   padding: 8px 14px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); z-index: 40; max-width: 70%;
@@ -102,7 +128,7 @@ button { cursor: pointer; }
 
 /* ---------- Panneau de proprietes ---------- */
 #props {
-  position: absolute; left: 12px; top: 12px; width: 272px; max-height: calc(100% - 60px); overflow: auto;
+  position: absolute; left: 12px; top: 12px; width: 272px; max-height: calc(100% - 96px); overflow: auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 22px rgba(20, 30, 45, .18);
 }
 #props .ph2 { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }

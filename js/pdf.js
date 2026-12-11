@@ -108,19 +108,26 @@
     return new Uint8Array(await new Response(cs.readable).arrayBuffer());
   }
 
-  async function build(shapes, pw, ph, title) {
-    const img = shapes.find((s) => s.k === `i` && s.jpeg);
-    const raw = latin1(contentStream(shapes, ph));
-    const packed = await deflate(raw);
+  async function build(pages, title) {
+    let img = null;
+    for (const pg of pages) { const f = pg.shapes.find((x) => x.k === `i` && x.jpeg); if (f) { img = f; break; } }
     const objs = [];
     const add = (head, stream) => { objs.push({ head, stream }); return objs.length; };
     add(`<< /Type /Catalog /Pages 2 0 R >>`);
-    add(`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`);
-    add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(pw * MM)} ${num(ph * MM)}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >>${img ? ` /XObject << /Im1 7 0 R >>` : ``} >> >>`);
-    add(`<< /Length ${(packed || raw).length}${packed ? ` /Filter /FlateDecode` : ``} >>`, packed || raw);
+    add(``);
     add(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`);
     add(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>`);
     if (img) add(`<< /Type /XObject /Subtype /Image /Width ${img.jpeg.w} /Height ${img.jpeg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.jpeg.bytes.length} >>`, img.jpeg.bytes);
+    const kids = [];
+    for (const pg of pages) {
+      const raw = latin1(contentStream(pg.shapes, pg.h));
+      const packed = await deflate(raw);
+      const pageId = objs.length + 1;
+      kids.push(`${pageId} 0 R`);
+      add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(pg.w * MM)} ${num(pg.h * MM)}] /Contents ${pageId + 1} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${img ? ` /XObject << /Im1 5 0 R >>` : ``} >> >>`);
+      add(`<< /Length ${(packed || raw).length}${packed ? ` /Filter /FlateDecode` : ``} >>`, packed || raw);
+    }
+    objs[1].head = `<< /Type /Pages /Kids [${kids.join(` `)}] /Count ${kids.length} >>`;
     const infoId = add(`<< /Title ${pdfStr(title || `Synoptique CVC`)} /Producer (Synoptique CVC) >>`);
 
     const parts = [latin1(`%PDF-1.4\n%\xE2\xE3\xCF\xD3\n`)];
@@ -132,8 +139,8 @@
       const parts2 = [a];
       if (o.stream) { parts2.push(latin1(`stream\n`), o.stream, latin1(`\nendstream\n`)); }
       parts2.push(latin1(`endobj\n`));
-      const b = concat(parts2);
-      parts.push(b); pos += b.length;
+      const b2 = concat(parts2);
+      parts.push(b2); pos += b2.length;
     });
     let xref = `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
     for (const o of offsets) xref += (`0000000000` + o).slice(-10) + ` 00000 n \n`;

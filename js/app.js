@@ -23,6 +23,8 @@
   let clip = [];
   let pasteN = 0;
   const hist = { stack: [], i: -1 };
+  const FS = { handle: null, name: ``, state: `none`, last: null, busy: false, again: false };
+  const hasFS = () => typeof window.showSaveFilePicker === `function` && typeof window.showOpenFilePicker === `function`;
   const el = {};
   const nodes = new Map();
 
@@ -57,6 +59,7 @@
     zout: `<circle cx="11" cy="11" r="6"/><path d="M16 16l5 5M8 11h6"/>`,
     fit: `<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="8" y="8" width="8" height="8"/>`,
     fitd: `<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path d="M8 15l3-4 2 2 3-4"/>`,
+    table: `<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 10h18M3 14.500h18M9 5v14"/>`,
     caret: `<path d="M2 3l3 3 3-3"/>`,
     arr: `<path d="M3 1l4 4-4 4"/>`
   };
@@ -77,11 +80,15 @@
     bindCanvas();
     bindKeys();
     bindFiles();
+    bindTabs();
+    bindPaletteToggle();
     window.addEventListener(`resize`, () => { updateView(); });
+    document.addEventListener(`visibilitychange`, () => { if (document.hidden) { clearTimeout(saveT); doSave(); } });
     const saved = safeGet(`cvc_autosave`);
     if (saved) {
-      try { loadDoc(JSON.parse(saved), true); toast(`Dernier dessin restauré depuis ce navigateur.`); } catch (e) { newDocument(true); }
+      try { loadDoc(JSON.parse(saved), true, true); toast(`Dernier dessin restauré depuis ce navigateur.`); restoreHandle(); } catch (e) { newDocument(true); }
     } else newDocument(true);
+    renderSaveState();
   }
 
   function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -101,10 +108,11 @@
      ============================================================ */
   function newDocument(silent) {
     doc = M.newDoc();
+    M.RT.logoSrc = null; M.RT.logoJpeg = null;
     sel = new Set();
     hist.stack = []; hist.i = -1;
     commit(true);
-    renderAll(); renderSheet(); fitSheet(); syncToolbar(); renderProps();
+    renderAll(); renderSheet(); fitSheet(); syncToolbar(); renderProps(); renderTabs();
     if (!silent) toast(`Nouveau dessin créé.`);
   }
 
@@ -120,40 +128,184 @@
   }
   function applySnap(json) {
     const d = JSON.parse(json);
-    d.tb.logo = doc.tb.logo; d.customSyms = doc.customSyms;
-    doc = d;
+    M.flush(doc);
+    const old = doc.pages.map((p) => JSON.stringify(p));
+    doc.grid = d.grid; doc.seq = d.seq; doc.pages = d.pages;
+    let c = Math.min(doc.cur, d.pages.length - 1);
+    if (old[c] === JSON.stringify(d.pages[c])) {
+      for (let i = 0; i < d.pages.length; i++) if (old[i] !== JSON.stringify(d.pages[i])) { c = i; break; }
+    }
+    M.activate(doc, c);
     sel = new Set(Array.from(sel).filter((id) => doc.objs.some((o) => o.id === id)));
-    renderAll(); renderSheet(); updateView(); syncToolbar(); renderProps();
+    renderAll(); renderSheet(); updateView(); syncToolbar(); renderProps(); renderTabs();
   }
   function undo() { if (hist.i > 0) { hist.i--; applySnap(hist.stack[hist.i]); scheduleSave(); } }
   function redo() { if (hist.i < hist.stack.length - 1) { hist.i++; applySnap(hist.stack[hist.i]); scheduleSave(); } }
 
+  /* ---------- Sauvegarde automatique : navigateur et fichier choisi ---------- */
   let saveT = null;
   function scheduleSave() {
     clearTimeout(saveT);
-    saveT = setTimeout(() => {
-      if (!safeSet(`cvc_autosave`, M.fullJSON(doc)) && !scheduleSave.warned) {
-        scheduleSave.warned = true;
-        toast(`Sauvegarde automatique impossible (dessin trop volumineux). Utilisez Fichier, Enregistrer.`);
-      }
-    }, 700);
+    saveT = setTimeout(doSave, 400);
+  }
+  function syncCustom() {
+    const used = new Set();
+    M.flush(doc);
+    doc.pages.forEach((pg) => pg.objs.forEach((o) => { if (o.type === `symbol`) used.add(o.sym); }));
+    doc.customSyms = S.list.filter((d) => d.custom && used.has(d.id)).map((d) => ({ id: d.id, cat: d.cat, name: d.name, kw: d.kw, shapes: d.shapes, ports: d.ports, custom: true }));
+  }
+  function doSave() {
+    syncCustom();
+    if (!safeSet(`cvc_autosave`, M.fullJSON(doc)) && !doSave.warned) {
+      doSave.warned = true;
+      if (!FS.handle) toast(`Sauvegarde automatique du navigateur impossible (dessin trop volumineux). Choisissez un fichier d'enregistrement.`);
+    }
+    if (FS.handle && FS.state !== `reconnect`) writeFile();
   }
 
-  function loadDoc(d, silent) {
-    if (!d || !Array.isArray(d.objs)) throw new Error(`Fichier non reconnu`);
+  function idb() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open(`cvc`, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(`kv`);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  }
+  async function idbSet(k, v) {
+    try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction(`kv`, `readwrite`); if (v === null) t.objectStore(`kv`).delete(k); else t.objectStore(`kv`).put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch (e) { /* stockage indisponible */ }
+  }
+  async function idbGet(k) {
+    try { const db = await idb(); return await new Promise((res, rej) => { const q = db.transaction(`kv`).objectStore(`kv`).get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); } catch (e) { return null; }
+  }
+
+  async function writeFile() {
+    if (!FS.handle) return;
+    if (FS.busy) { FS.again = true; return; }
+    FS.busy = true; renderSaveState();
+    try {
+      syncCustom();
+      const w = await FS.handle.createWritable();
+      await w.write(M.fullJSON(doc));
+      await w.close();
+      FS.state = `ok`; FS.last = new Date();
+    } catch (e) {
+      FS.state = e && e.name === `NotAllowedError` ? `reconnect` : `error`;
+    }
+    FS.busy = false; renderSaveState();
+    if (FS.again) { FS.again = false; writeFile(); }
+  }
+  function linkFile(h) {
+    FS.handle = h; FS.name = h.name; FS.state = `ok`;
+    safeSet(`cvc_file`, h.name); idbSet(`handle`, h);
+    renderSaveState();
+  }
+  function clearFile() {
+    FS.handle = null; FS.name = ``; FS.state = `none`;
+    try { localStorage.removeItem(`cvc_file`); } catch (e) { /* ignore */ }
+    idbSet(`handle`, null);
+    renderSaveState();
+  }
+  async function restoreHandle() {
+    if (!hasFS()) return;
+    const h = await idbGet(`handle`);
+    if (!h || safeGet(`cvc_file`) !== h.name) return;
+    FS.handle = h; FS.name = h.name; FS.state = `reconnect`;
+    try { if ((await h.queryPermission({ mode: `readwrite` })) === `granted`) FS.state = `ok`; } catch (e) { /* ignore */ }
+    renderSaveState();
+  }
+  async function chooseFile() {
+    if (!hasFS()) { saveFile(); return false; }
+    try {
+      const h = await window.showSaveFilePicker({ suggestedName: baseName() + `.synoptique.json`, types: [{ description: `Synoptique CVC`, accept: { [`application/json`]: [`.json`] } }] });
+      linkFile(h);
+      await writeFile();
+      toast(`Enregistrement automatique actif : ` + h.name);
+      return true;
+    } catch (e) {
+      if (e && e.name !== `AbortError`) toast(`Impossible de créer le fichier : ` + e.message);
+      else toast(`Aucun fichier choisi. Le dessin reste sauvegardé dans le navigateur. Cliquez sur l'indicateur en bas pour choisir un fichier.`);
+      return false;
+    }
+  }
+  async function reconnectFile() {
+    try {
+      const r = await FS.handle.requestPermission({ mode: `readwrite` });
+      if (r === `granted`) { FS.state = `ok`; await writeFile(); toast(`Enregistrement automatique réactivé : ` + FS.name); }
+      else toast(`Autorisation refusée : le fichier ne sera pas mis à jour.`);
+    } catch (e) { toast(`Reconnexion impossible : ` + e.message); }
+    renderSaveState();
+  }
+  function saveCmd() {
+    if (FS.handle && FS.state === `reconnect`) return reconnectFile();
+    if (FS.handle) { clearTimeout(saveT); doSave(); toast(`Fichier enregistré : ` + FS.name); return; }
+    if (hasFS()) return chooseFile();
+    saveFile();
+  }
+  function renderSaveState() {
+    const b = $(`#savestate`); if (!b) return;
+    let txt, cls = ``;
+    if (!hasFS()) { txt = `Sauvegarde dans le navigateur (Ctrl+S : télécharger le fichier)`; cls = `warn`; }
+    else if (!FS.handle) { txt = `Aucun fichier lié : cliquer pour choisir où enregistrer`; cls = `warn`; }
+    else if (FS.state === `reconnect`) { txt = `Cliquer pour reconnecter : ` + FS.name; cls = `warn`; }
+    else if (FS.state === `error`) { txt = `Erreur d'enregistrement : cliquer pour réessayer`; cls = `err`; }
+    else if (FS.busy) { txt = `Enregistrement…`; }
+    else { txt = `Enregistré : ` + FS.name + (FS.last ? ` à ` + FS.last.toLocaleTimeString(`fr-FR`) : ``); cls = `ok`; }
+    b.textContent = txt; b.className = cls;
+  }
+  async function openFile() {
+    closeMenu();
+    if (!hasFS()) return $(`#fileOpen`).click();
+    try {
+      const hs = await window.showOpenFilePicker({ types: [{ description: `Synoptique CVC`, accept: { [`application/json`]: [`.json`] } }], multiple: false });
+      const h = hs[0];
+      const f = await h.getFile();
+      loadDoc(JSON.parse(await f.text()));
+      let ok = false;
+      try { ok = (await h.requestPermission({ mode: `readwrite` })) === `granted`; } catch (e) { ok = false; }
+      if (ok) { linkFile(h); toast(`Fichier chargé. Enregistrement automatique actif : ` + h.name); }
+      else toast(`Fichier chargé, mais sans autorisation d'écriture : les modifications ne seront pas enregistrées dans ce fichier.`);
+    } catch (e) { if (e && e.name !== `AbortError`) toast(`Ouverture impossible : ` + e.message); }
+  }
+  async function newProject() {
+    if (!confirm(`Créer un nouveau dessin ? Le dessin actuel reste dans son fichier s'il est lié, sinon il sera perdu.`)) return;
+    clearFile();
+    newDocument(true);
+    doSave();
+    if (hasFS()) { toast(`Nouveau dessin. Choisissez où l'enregistrer.`); await chooseFile(); }
+    else toast(`Nouveau dessin créé.`);
+  }
+
+  /* Normalise une feuille lue dans un fichier */
+  function normPage(p) {
+    const b = M.newPage((p && p.name) || `Feuille 1`);
+    return {
+      name: (p && p.name) || b.name,
+      sheet: Object.assign(b.sheet, (p && p.sheet) || {}),
+      tb: { show: p && p.tb && p.tb.show !== undefined ? p.tb.show : true, f: Object.assign(b.tb.f, (p && p.tb && p.tb.f) || {}) },
+      objs: Array.isArray(p && p.objs) ? p.objs : []
+    };
+  }
+  function loadDoc(d, silent, keepFile) {
+    if (!d || (!Array.isArray(d.objs) && !Array.isArray(d.pages))) throw new Error(`Fichier non reconnu`);
     const base = M.newDoc();
-    doc = Object.assign(base, d);
-    doc.sheet = Object.assign(base.sheet, d.sheet || {});
+    let pages, logo = d.logo || null;
+    if (Array.isArray(d.pages) && d.pages.length) pages = d.pages.map(normPage);
+    else { pages = [normPage({ name: `Feuille 1`, sheet: d.sheet, tb: d.tb, objs: d.objs })]; if (d.tb && d.tb.logo) logo = d.tb.logo; }
+    doc = base;
     doc.grid = Object.assign(base.grid, d.grid || {});
-    doc.tb = Object.assign(base.tb, d.tb || {});
-    doc.tb.f = Object.assign(base.tb.f, (d.tb && d.tb.f) || {});
+    doc.logo = logo; doc.pages = pages;
     doc.customSyms = Array.isArray(d.customSyms) ? d.customSyms : [];
     doc.customSyms.forEach((c) => { if (!S.byId[c.id]) S.addCustom(c); });
-    doc.seq = Math.max(doc.seq || 1, 1 + Math.max(0, ...doc.objs.map((o) => parseInt(String(o.id).replace(/\D/g, ``), 10) || 0)));
+    let mx = 0;
+    pages.forEach((pg) => pg.objs.forEach((o) => { mx = Math.max(mx, parseInt(String(o.id).replace(/\D/g, ``), 10) || 0); }));
+    doc.seq = Math.max(parseInt(d.seq, 10) || 1, mx + 1);
+    M.activate(doc, Math.max(0, Math.min(parseInt(d.cur, 10) || 0, pages.length - 1)));
+    M.RT.logoSrc = null; M.RT.logoJpeg = null;
+    if (!keepFile) clearFile();
     sel = new Set();
     hist.stack = []; hist.i = -1;
     commit(true);
-    renderAll(); renderSheet(); fitSheet(); syncToolbar(); renderProps(); refreshPalette();
+    renderAll(); renderSheet(); fitSheet(); syncToolbar(); renderProps(); refreshPalette(); renderTabs();
     if (!silent) toast(`Fichier chargé.`);
   }
 
@@ -166,14 +318,17 @@
   const baseName = () => (doc.tb.f.titre || doc.tb.f.operation || `synoptique-cvc`).replace(/[^\wÀ-ſ -]+/g, ``).trim().replace(/\s+/g, `_`).slice(0, 60) || `synoptique-cvc`;
 
   function saveFile() {
-    const used = new Set(doc.objs.filter((o) => o.type === `symbol`).map((o) => o.sym));
-    doc.customSyms = S.list.filter((d) => d.custom && used.has(d.id)).map((d) => ({ id: d.id, cat: d.cat, name: d.name, kw: d.kw, shapes: d.shapes, ports: d.ports, custom: true }));
+    syncCustom();
     download(new Blob([M.fullJSON(doc)], { type: `application/json` }), baseName() + `.synoptique.json`);
     safeSet(`cvc_autosave`, M.fullJSON(doc));
     toast(`Fichier enregistré dans vos téléchargements.`);
   }
-  async function exportPdf() {
-    try { toast(`Création du PDF…`); download(await M.exportPdfBlob(doc), baseName() + `.pdf`); toast(`PDF vectoriel exporté.`); } catch (e) { toast(`Échec de l'export PDF : ` + e.message); }
+  async function exportPdf(scope) {
+    try {
+      toast(`Création du PDF…`);
+      download(await M.exportPdfBlob(doc, scope || `all`), baseName() + `.pdf`);
+      toast(scope === `current` ? `PDF vectoriel de la feuille exporté.` : `PDF vectoriel exporté (` + doc.pages.length + ` feuille(s)).`);
+    } catch (e) { toast(`Échec de l'export PDF : ` + e.message); }
   }
   function exportSvg() { download(new Blob([M.exportSvgString(doc)], { type: `image/svg+xml` }), baseName() + `.svg`); toast(`SVG exporté.`); }
   async function exportPng() {
@@ -194,6 +349,7 @@
       menu(`sheet`, `sheet`, `Format et orientation de la feuille`, `Feuille`),
       btn(`titleblock`, `tb`, `Cartouche`, `Cartouche`),
       btn(`legend`, `legend`, `Légende automatique`, `Légende`),
+      btn(`table`, `table`, `Tableau récapitulatif des équipements`, `Tableau`),
       `<i class="sep"></i>`,
       TOOLS.map((t) => `<button class="tb" data-tool="${t[0]}" title="${t[1]}" aria-label="${t[1]}">${icon(t[0])}</button>`).join(``),
       `<i class="sep"></i>`,
@@ -235,13 +391,17 @@
     else if (id === `mirror`) mirrorSel();
     else if (id === `titleblock`) openTitleBlock();
     else if (id === `legend`) toggleLegend();
+    else if (id === `table`) toggleTable();
     else if (id === `snapgrid`) { doc.grid.snap = !doc.grid.snap; commit(); syncToolbar(); }
     else if (id === `magnet`) { opts.magnet = !opts.magnet; syncToolbar(); }
     else if (id === `ortho`) { opts.ortho = !opts.ortho; syncToolbar(); }
-    else if (id === `new`) { if (confirm(`Créer un nouveau dessin ? Les modifications non enregistrées seront perdues.`)) newDocument(); }
-    else if (id === `open`) $(`#fileOpen`).click();
-    else if (id === `save`) saveFile();
-    else if (id === `pdf`) exportPdf();
+    else if (id === `new`) newProject();
+    else if (id === `open`) openFile();
+    else if (id === `save`) saveCmd();
+    else if (id === `saveas`) chooseFile();
+    else if (id === `download`) saveFile();
+    else if (id === `pdf`) exportPdf(`all`);
+    else if (id === `pdf1`) exportPdf(`current`);
     else if (id === `svg`) exportSvg();
     else if (id === `png`) exportPng();
     else if (id === `importsvg`) $(`#fileSvg`).click();
@@ -290,8 +450,11 @@
     pop.className = `pop`; pop.dataset.id = id;
     const mi = (a, label, hint) => `<button class="menu-item" data-act="${a}">${label}${hint ? `<small>${hint}</small>` : ``}</button>`;
     if (id === `file`) {
-      pop.innerHTML = mi(`new`, `Nouveau dessin`) + mi(`open`, `Ouvrir un fichier…`, `Ctrl+O`) + mi(`save`, `Enregistrer`, `Ctrl+S`) + `<hr>` +
-        mi(`pdf`, `Exporter en PDF (vectoriel)`) + mi(`svg`, `Exporter en SVG`) + mi(`png`, `Exporter en PNG (200 dpi)`) + `<hr>` + mi(`importsvg`, `Importer un picto SVG…`);
+      const multi = doc.pages.length > 1;
+      pop.innerHTML = mi(`new`, `Nouveau dessin…`) + mi(`open`, `Ouvrir un fichier…`, `Ctrl+O`) + mi(`save`, `Enregistrer`, `Ctrl+S`) +
+        (hasFS() ? mi(`saveas`, `Enregistrer sous…`) : ``) + mi(`download`, `Télécharger une copie`) + `<hr>` +
+        mi(`pdf`, multi ? `Exporter en PDF (toutes les feuilles)` : `Exporter en PDF (vectoriel)`) + (multi ? mi(`pdf1`, `Exporter en PDF (feuille courante)`) : ``) +
+        mi(`svg`, `Exporter en SVG (feuille courante)`) + mi(`png`, `Exporter en PNG (feuille courante)`) + `<hr>` + mi(`importsvg`, `Importer un picto SVG…`);
       pop.addEventListener(`click`, (e) => { const a = e.target.closest(`[data-act]`); if (a) act(a.dataset.act); });
     } else if (id === `sheet`) buildSheetPop();
     else if (id === `grid`) buildGridPop();
@@ -454,11 +617,11 @@
       if (old) old.replaceWith(n); else el.gobjs.appendChild(n);
       nodes.set(id, n);
     }
-    if (doc.objs.some((o) => o.type === `legend`) && !(drag && drag.fast)) refreshLegends();
+    if (doc.objs.some((o) => o.type === `legend` || o.type === `table`) && !(drag && drag.fast)) refreshLegends();
     renderOverlay();
   }
   function refreshLegends() {
-    for (const o of doc.objs) if (o.type === `legend`) {
+    for (const o of doc.objs) if (o.type === `legend` || o.type === `table`) {
       const old = nodes.get(o.id), n = makeNode(objMarkup(o));
       if (old) old.replaceWith(n); nodes.set(o.id, n);
     }
@@ -487,6 +650,10 @@
       s += `<rect class="selbox" x="${b[0] - pad}" y="${b[1] - pad}" width="${b[2] - b[0] + 2 * pad}" height="${b[3] - b[1] + 2 * pad}"/>`;
       if (sel.size === 1 && tool === `select`) {
         if (o.type === `line`) o.pts.forEach((p, i) => { s += `<rect class="hnd" data-h="v${i}" x="${p[0] - h}" y="${p[1] - h}" width="${2 * h}" height="${2 * h}"/>`; });
+        if (o.type === `symbol` || o.type === `text`) {
+          const cx = (b[0] + b[2]) / 2, top = b[1] - pad, hy = top - 16 / z;
+          s += `<line class="rotln" x1="${r2(cx)}" y1="${r2(top)}" x2="${r2(cx)}" y2="${r2(hy)}"/><circle class="rot" data-h="rot" cx="${r2(cx)}" cy="${r2(hy)}" r="${6 / z}"><title>Rotation : attrapez et tournez (Alt : angle libre)</title></circle>`;
+        }
         if (o.type === `rect`) [[o.x, o.y, `nw`], [o.x + o.rw, o.y, `ne`], [o.x + o.rw, o.y + o.rh, `se`], [o.x, o.y + o.rh, `sw`]].forEach((c) => { s += `<rect class="hnd" data-h="${c[2]}" x="${c[0] - h}" y="${c[1] - h}" width="${2 * h}" height="${2 * h}"/>`; });
       }
     }
@@ -682,7 +849,7 @@
           const a = rp(o.x, o.y), b = rp(o.x + o.rw, o.y + o.rh);
           o.x = r2(Math.min(a[0], b[0])); o.y = r2(Math.min(a[1], b[1])); o.rw = r2(Math.abs(b[0] - a[0])); o.rh = r2(Math.abs(b[1] - a[1]));
         } else if (o.type === `text`) { const p = rp(o.x, o.y); o.x = r2(p[0]); o.y = r2(p[1]); o.rot = (((o.rot || 0) + deg) % 360 + 360) % 360; }
-        else if (o.type === `legend`) { /* non pivotee */ }
+        else if (o.type === `legend` || o.type === `table`) { /* non pivote */ }
       }
     });
     commit(); renderAll(); renderProps();
@@ -768,7 +935,7 @@
     for (const n of out) {
       translateObj(n, 5 * pasteN, 5 * pasteN);
       if (n.att) n.att = n.att.map((a) => (a && map.has(a.o) ? { o: map.get(a.o), p: a.p } : null));
-      if (n.type === `legend` && doc.objs.some((x) => x.type === `legend`)) continue;
+      if ((n.type === `legend` || n.type === `table`) && doc.objs.some((x) => x.type === n.type)) continue;
       doc.objs.push(n);
     }
     sel = new Set(out.map((n) => n.id));
@@ -808,6 +975,132 @@
     sel = new Set([o.id]);
     commit(); renderAll(); renderProps();
     toast(`Légende créée. Renseignez le texte de chaque ligne dans le panneau de gauche.`);
+  }
+
+  /* ============================================================
+     Tableau recapitulatif des equipements
+     ============================================================ */
+  function toggleTable() {
+    const ex = doc.objs.find((o) => o.type === `table`);
+    if (ex) { selectIds([ex.id]); return; }
+    const m = doc.sheet.margin;
+    const o = addObj({ type: `table`, x: m + 4, y: m + 4, title: `TABLEAU RÉCAPITULATIF DES ÉQUIPEMENTS`, size: 2.6, cols: M.TCOLS_DEFAULT.slice(), scope: `page`, onlyFilled: true });
+    sel = new Set([o.id]);
+    commit(); renderAll(); renderProps();
+    toast(`Tableau créé. Il liste les pictos dont l'étiquette ou la désignation est renseignée.`);
+  }
+  function exportCsv(o) {
+    const cols = (o.cols && o.cols.length ? o.cols : M.TCOLS_DEFAULT).filter((k) => M.TCOLS[k]);
+    const q = (v) => `"` + String(v === undefined || v === null ? `` : v).replace(/"/g, `""`) + `"`;
+    const rows = M.tableRows(doc, o);
+    const txt = `\uFEFF` + [cols.map((k) => q(M.TCOLS[k])).join(`;`)].concat(rows.map((r) => cols.map((k) => q(r[k])).join(`;`))).join(`\r\n`);
+    download(new Blob([txt], { type: `text/csv;charset=utf-8` }), baseName() + `-equipements.csv`);
+    toast(`Tableau exporté en CSV (` + rows.length + ` ligne(s)).`);
+  }
+
+  /* ============================================================
+     Feuilles multiples
+     ============================================================ */
+  function renderTabs() {
+    const box = $(`#tablist`); if (!box) return;
+    box.innerHTML = doc.pages.map((p, i) => `<button class="tab${i === doc.cur ? ` on` : ``}" data-i="${i}" title="Clic : afficher. Double-clic : renommer. Clic droit : plus d'actions">${M.esc(p.name)}</button>`).join(``);
+    const on = box.querySelector(`.tab.on`); if (on && on.scrollIntoView) on.scrollIntoView({ block: `nearest`, inline: `nearest` });
+  }
+  function switchPage(i) {
+    if (i === doc.cur || i < 0 || i >= doc.pages.length) return;
+    if (draft) finishDraft();
+    M.flush(doc); M.activate(doc, i);
+    sel = new Set();
+    renderAll(); renderSheet(); fitSheet(); syncToolbar(); renderProps(); renderTabs();
+  }
+  function addPage() {
+    if (draft) finishDraft();
+    M.flush(doc);
+    const pg = M.newPage(`Feuille ` + (doc.pages.length + 1));
+    pg.sheet = clone(doc.sheet); pg.tb = clone(doc.tb);
+    pg.tb.f.titre = ``; pg.tb.f.numero = ``;
+    doc.pages.push(pg);
+    M.activate(doc, doc.pages.length - 1);
+    sel = new Set();
+    commit(); renderAll(); renderSheet(); fitSheet(); syncToolbar(); renderProps(); renderTabs();
+    toast(`Feuille ajoutée. Double-clic sur l'onglet pour la renommer.`);
+  }
+  function dupPage(i) {
+    M.flush(doc);
+    const pg = clone(doc.pages[i]); pg.name += ` (copie)`;
+    doc.pages.splice(i + 1, 0, pg);
+    M.activate(doc, i + 1);
+    sel = new Set();
+    commit(); renderAll(); renderSheet(); fitSheet(); syncToolbar(); renderProps(); renderTabs();
+  }
+  function delPage(i) {
+    if (doc.pages.length < 2) { toast(`Un fichier doit contenir au moins une feuille.`); return; }
+    if (!confirm(`Supprimer la feuille « ` + doc.pages[i].name + ` » et tout son contenu ?`)) return;
+    M.flush(doc);
+    doc.pages.splice(i, 1);
+    M.activate(doc, Math.min(doc.cur >= i ? Math.max(0, doc.cur - (doc.cur === i ? 0 : 1)) : doc.cur, doc.pages.length - 1));
+    sel = new Set();
+    commit(); renderAll(); renderSheet(); fitSheet(); syncToolbar(); renderProps(); renderTabs();
+  }
+  function movePage(i, dir) {
+    const j = i + dir;
+    if (j < 0 || j >= doc.pages.length) return;
+    M.flush(doc);
+    const curPg = doc.pages[doc.cur];
+    const t = doc.pages[i]; doc.pages[i] = doc.pages[j]; doc.pages[j] = t;
+    M.activate(doc, doc.pages.indexOf(curPg));
+    commit(); renderTabs(); renderAll();
+  }
+  function renamePage(i) {
+    const n = prompt(`Nom de la feuille :`, doc.pages[i].name);
+    if (n === null) return;
+    doc.pages[i].name = n.trim() || doc.pages[i].name;
+    commit(); renderTabs(); renderAll();
+  }
+  function tabMenu(i, x, y) {
+    closeMenu();
+    pop = document.createElement(`div`);
+    pop.className = `pop`; pop.dataset.id = `tab`;
+    const mi = (a, label) => `<button class="menu-item" data-a="${a}">${label}</button>`;
+    pop.innerHTML = mi(`rename`, `Renommer…`) + mi(`dup`, `Dupliquer la feuille`) + mi(`left`, `Déplacer vers la gauche`) + mi(`right`, `Déplacer vers la droite`) + `<hr>` + mi(`del`, `Supprimer la feuille…`);
+    pop.addEventListener(`click`, (e) => {
+      const b = e.target.closest(`[data-a]`); if (!b) return;
+      const a = b.dataset.a; closeMenu();
+      if (a === `rename`) renamePage(i); else if (a === `dup`) dupPage(i); else if (a === `left`) movePage(i, -1);
+      else if (a === `right`) movePage(i, 1); else if (a === `del`) delPage(i);
+    });
+    document.body.appendChild(pop);
+    pop.style.left = Math.max(8, Math.min(x, window.innerWidth - pop.offsetWidth - 8)) + `px`;
+    pop.style.top = Math.max(8, y - pop.offsetHeight - 6) + `px`;
+  }
+  function bindTabs() {
+    const list = $(`#tablist`);
+    list.addEventListener(`click`, (e) => { const t = e.target.closest(`.tab`); if (t) switchPage(parseInt(t.dataset.i, 10)); });
+    list.addEventListener(`dblclick`, (e) => { const t = e.target.closest(`.tab`); if (t) renamePage(parseInt(t.dataset.i, 10)); });
+    list.addEventListener(`contextmenu`, (e) => { const t = e.target.closest(`.tab`); if (!t) return; e.preventDefault(); tabMenu(parseInt(t.dataset.i, 10), e.clientX, e.clientY); });
+    $(`#tabadd`).addEventListener(`click`, addPage);
+    $(`#tabmenu`).addEventListener(`click`, (e) => { const r = e.currentTarget.getBoundingClientRect(); tabMenu(doc.cur, r.left, r.top); });
+    $(`#savestate`).addEventListener(`click`, () => {
+      if (!hasFS()) return saveFile();
+      if (!FS.handle) return chooseFile();
+      if (FS.state === `reconnect`) return reconnectFile();
+      doSave(); toast(`Fichier enregistré : ` + FS.name);
+    });
+  }
+
+  /* ---------- Palette de droite repliable ---------- */
+  function togglePalette(force) {
+    const closed = typeof force === `boolean` ? force : !document.body.classList.contains(`pal-closed`);
+    document.body.classList.toggle(`pal-closed`, closed);
+    safeSet(`cvc_pal_closed`, closed ? `1` : `0`);
+    const b = $(`#paltoggle`); if (b) { b.title = closed ? `Afficher la bibliothèque (P)` : `Masquer la bibliothèque (P)`; b.setAttribute(`aria-expanded`, String(!closed)); }
+    requestAnimationFrame(() => { updateView(); });
+  }
+  function bindPaletteToggle() {
+    const b = $(`#paltoggle`);
+    b.innerHTML = icon(`arr`);
+    b.addEventListener(`click`, () => togglePalette());
+    togglePalette(safeGet(`cvc_pal_closed`) === `1`);
   }
 
   /* ============================================================
@@ -1023,11 +1316,29 @@
   /* ---------- Poignees (sommets de ligne, coins de cadre) ---------- */
   function startHandle(hid, w) {
     const o = firstSel(); if (!o) return;
+    if (hid === `rot`) {
+      const lines = attachedLines([o.id]);
+      drag = { kind: `handle`, h: `rot`, id: o.id, orig: clone(o), lorig: new Map(lines.map((l) => [l.id, clone(l)])), lines: lines.map((l) => l.id), a0: Math.atan2(w[1] - o.y, w[0] - o.x), moved: false, fast: true };
+      el.gjunc.style.display = `none`;
+      return;
+    }
     drag = { kind: `handle`, h: hid, id: o.id, orig: clone(o), moved: false, fast: true };
     el.gjunc.style.display = `none`;
   }
   function handleDrag(w, e) {
     const d = drag, o = byId(d.id); if (!o) return;
+    if (d.h === `rot`) {
+      let r = (d.orig.rot || 0) + (Math.atan2(w[1] - o.y, w[0] - o.x) - d.a0) * 180 / Math.PI;
+      r = e.altKey ? Math.round(r * 10) / 10 : Math.round(r / 15) * 15;
+      r = ((r % 360) + 360) % 360;
+      if (r !== (o.rot || 0)) {
+        d.moved = true; o.rot = r;
+        for (const lid of d.lines) { const l = byId(lid); if (l) fixLine(l, d.lorig.get(lid)); }
+        renderIds([o.id].concat(d.lines));
+      }
+      el.status.textContent = `Rotation : ` + r + ` °`;
+      return;
+    }
     d.moved = true;
     if (o.type === `line` && d.h[0] === `v`) {
       const i = parseInt(d.h.slice(1), 10), n = o.pts.length;
@@ -1080,8 +1391,8 @@
       if (ctrl) {
         if (k === `z`) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
         else if (k === `y`) { e.preventDefault(); redo(); }
-        else if (k === `s`) { e.preventDefault(); saveFile(); }
-        else if (k === `o`) { e.preventDefault(); $(`#fileOpen`).click(); }
+        else if (k === `s`) { e.preventDefault(); saveCmd(); }
+        else if (k === `o`) { e.preventDefault(); openFile(); }
         else if (k === `c`) { e.preventDefault(); copySel(); }
         else if (k === `v`) { e.preventDefault(); pasteClip(); }
         else if (k === `d`) { e.preventDefault(); duplicateSel(); }
@@ -1104,6 +1415,7 @@
       else if (k === `r`) rotateSel(e.shiftKey ? -90 : 90);
       else if (k === `m`) mirrorSel();
       else if (k === `g`) { doc.grid.show = !doc.grid.show; updateGrid(); commit(); }
+      else if (k === `p`) togglePalette();
       else if (k === `o`) { opts.ortho = !opts.ortho; syncToolbar(); }
     });
     window.addEventListener(`keyup`, (e) => { if (e.code === `Space`) { spaceDown = false; if (tool !== `hand`) el.cv.classList.remove(`hand`); } });
@@ -1127,7 +1439,7 @@
       if (!f) return;
       readFile(f, async (data) => {
         const im = await M.loadImage(data);
-        doc.tb.logo = { data, w: im.naturalWidth || im.width || 100, h: im.naturalHeight || im.height || 100 };
+        doc.logo = { data, w: im.naturalWidth || im.width || 100, h: im.naturalHeight || im.height || 100 };
         M.RT.logoSrc = null; commit(); renderSheet();
         const prev = $(`#logoPrev`); if (prev) prev.innerHTML = `<img src="${data}" alt="Logo">`;
       }, true);
@@ -1218,6 +1530,7 @@
         const ck = (k, lab) => `<div class="f ck"><input type="checkbox" data-p="sh.${k}" data-ty="b"${sh[k] !== false ? ` checked` : ``} title="Afficher sur le dessin"><label>${lab}</label>${inp(`p.` + k, p[k])}</div>`;
         body = `<h5>Étiquette</h5>` + ck(`ref`, `Réf.`) + ck(`dn`, `DN`) + ck(`debit`, `Débit`) + ck(`puiss`, `Puiss.`) + ck(`modele`, `Modèle`) +
           `<div class="f ck"><input type="checkbox" data-p="sh.note" data-ty="b"${sh.note !== false ? ` checked` : ``}><label>Note</label><input type="text" data-p="p.note" data-ty="s" value="${M.esc(p.note || ``)}"></div>` +
+          f(`Désignation`, inp(`p.desig`, p.desig, `text`, `placeholder="pour le tableau"`)) +
           f(`Position`, sele(`lp`, o.lp || `bas`, [[`bas`, `Sous le picto`], [`haut`, `Au-dessus`], [`droite`, `À droite`], [`gauche`, `À gauche`], [`centre`, `Au centre`]])) +
           f(`Taille texte`, inp(`ls`, o.ls || ``, `number`, `step="0.1" min="0" placeholder="auto"`)) +
           f(`Décalage`, `<div style="display:flex;gap:4px">${inp(`ldx`, o.ldx || 0, `number`, `step="0.5"`)}${inp(`ldy`, o.ldy || 0, `number`, `step="0.5"`)}</div>`) +
@@ -1242,6 +1555,15 @@
           f(`Alignement`, sele(`align`, o.align || `start`, [[`start`, `Gauche`], [`middle`, `Centré`], [`end`, `Droite`]])) +
           f(`Angle (°)`, inp(`rot`, o.rot || 0, `number`, `step="15"`)) +
           `<div class="f ck"><input type="checkbox" data-p="bold" data-ty="b"${o.bold ? ` checked` : ``}><label style="grid-column:2/4">Gras</label></div>`;
+      } else if (o.type === `table`) {
+        title = `Tableau récapitulatif`;
+        const cols = o.cols || M.TCOLS_DEFAULT, n = M.tableRows(doc, o).length;
+        body = f(`Titre`, inp(`title`, o.title || ``)) + f(`Taille texte`, inp(`size`, o.size || 2.6, `number`, `min="1.5" max="6" step="0.1"`)) +
+          f(`Équipements`, sele(`scope`, o.scope || `page`, [[`page`, `Cette feuille`], [`all`, `Toutes les feuilles`]])) +
+          `<div class="f ck"><input type="checkbox" data-p="onlyFilled" data-ty="b"${o.onlyFilled !== false ? ` checked` : ``}><label style="grid-column:2/4">Seulement les pictos renseignés</label></div>` +
+          `<h5>Colonnes</h5>` + Object.keys(M.TCOLS).map((k) => `<div class="f ck"><input type="checkbox" data-col="${k}"${cols.indexOf(k) >= 0 ? ` checked` : ``}><label style="grid-column:2/4">${M.esc(M.TCOLS[k])}</label></div>`).join(``) +
+          `<p style="color:var(--muted);font-size:11.5px;margin:8px 0 0">` + n + ` ligne(s). Le tableau se met à jour avec les étiquettes des pictos (Réf., DN, Débit, Puissance, Modèle, Désignation).</p>` +
+          `<div class="acts"><button data-ac="csv">Exporter en CSV</button></div>`;
       } else if (o.type === `legend`) {
         title = `Légende automatique`;
         const E = M.legendEntries(doc, o);
@@ -1275,6 +1597,14 @@
     const apply = (e, final) => {
       const t = e.target, o = firstSel(); if (!o) return;
       if (t.id === `fillck`) { o.fill = t.checked ? ($(`[data-p=fill]`, p).value) : ``; renderIds([o.id]); if (final) commit(); return; }
+      if (t.dataset.col !== undefined) {
+        if (o.type !== `table`) return;
+        const cur2 = new Set(o.cols || M.TCOLS_DEFAULT);
+        if (t.checked) cur2.add(t.dataset.col); else cur2.delete(t.dataset.col);
+        o.cols = Object.keys(M.TCOLS).filter((k) => cur2.has(k));
+        if (!o.cols.length) { o.cols = [t.dataset.col]; t.checked = true; }
+        renderIds([o.id]); if (final) { commit(); renderProps(); } return;
+      }
       if (t.dataset.hid !== undefined) { o.hidden = o.hidden || {}; o.hidden[t.dataset.hid] = !t.checked; renderIds([o.id]); if (final) commit(); return; }
       if (t.dataset.note !== undefined) { o.notes = o.notes || {}; o.notes[t.dataset.note] = t.value; renderIds([o.id]); if (final) commit(); return; }
       if (!t.dataset.p) return;
@@ -1293,13 +1623,14 @@
       if (final) { commit(); if (t.dataset.p === `cols` || t.dataset.p === `colw`) renderProps(); }
     };
     p.addEventListener(`input`, (e) => { if (e.target.type === `checkbox` || e.target.tagName === `SELECT`) return; apply(e, false); });
-    p.addEventListener(`change`, (e) => { apply(e, true); if (e.target.id === `fillck` || e.target.dataset.hid !== undefined) renderProps(); });
+    p.addEventListener(`change`, (e) => { apply(e, true); if (e.target.id === `fillck` || e.target.dataset.hid !== undefined || e.target.dataset.p === `scope` || e.target.dataset.p === `onlyFilled`) renderProps(); });
     p.addEventListener(`click`, (e) => {
       const b = e.target.closest(`button`); if (!b) return;
       if (b.dataset.al) return alignSel(b.dataset.al);
       if (b.dataset.ds) return distributeSel(b.dataset.ds);
       const a = b.dataset.ac;
       if (a === `min`) { p.classList.toggle(`min`); return renderProps(); }
+      if (a === `csv`) { const o = firstSel(); if (o && o.type === `table`) exportCsv(o); return; }
       if (a === `dup`) duplicateSel(); else if (a === `front`) reorder(`front`); else if (a === `back`) reorder(`back`);
       else if (a === `group`) groupSel(); else if (a === `ungroup`) ungroupSel(); else if (a === `del`) deleteSel();
     });
@@ -1323,17 +1654,23 @@
     const fld = (k, lab, full, ta) => `<div class="fld${full ? ` full` : ``}"><label>${lab}</label>${ta ? `<textarea rows="2" data-tf="${k}">${M.esc(f[k] || ``)}</textarea>` : `<input type="text" data-tf="${k}" value="${M.esc(f[k] || ``)}">`}</div>`;
     openModal(`Cartouche`, `<p class="help">Le cartouche est placé automatiquement en bas à droite du cadre, quelle que soit la taille de la feuille.</p>
       <div class="g2">
-        <div class="fld full"><label>Logo</label><div class="logo"><span id="logoPrev">${doc.tb.logo ? `<img src="${doc.tb.logo.data}" alt="Logo">` : ``}</span><button type="button" id="btnLogo">Importer un logo…</button><button type="button" id="btnLogoDel">Retirer</button></div></div>
+        <div class="fld full"><label>Logo</label><div class="logo"><span id="logoPrev">${doc.logo ? `<img src="${doc.logo.data}" alt="Logo">` : ``}</span><button type="button" id="btnLogo">Importer un logo…</button><button type="button" id="btnLogoDel">Retirer</button></div></div>
         ${fld(`client`, `Maître d'ouvrage`, true, true)}${fld(`operation`, `Opération`, true)}${fld(`titre`, `Titre du plan`, true)}
         ${fld(`lot`, `Lot / complément`)}${fld(`auteur`, `Dessiné par`)}${fld(`phase`, `Phase`)}${fld(`date`, `Date`)}${fld(`echelle`, `Échelle`)}${fld(`numero`, `N° de plan`)}${fld(`indice`, `Indice`)}
         <div class="fld"><label>Affichage</label><label style="color:var(--text);font-size:13px"><input type="checkbox" id="tbshow"${doc.tb.show ? ` checked` : ``}> Afficher le cartouche</label></div>
+        ${doc.pages.length > 1 ? `<div class="fld full"><label style="color:var(--text);font-size:13px"><input type="checkbox" id="tball" checked> Appliquer à toutes les feuilles : maître d'ouvrage, opération, lot, dessiné par, phase, date</label></div>` : ``}
       </div>`, () => {
       $$(`[data-tf]`, el.modal).forEach((i) => { doc.tb.f[i.dataset.tf] = i.value; });
       doc.tb.show = $(`#tbshow`, el.modal).checked;
+      const all = $(`#tball`, el.modal);
+      if (all && all.checked) {
+        M.flush(doc);
+        doc.pages.forEach((pg) => { [`client`, `operation`, `lot`, `auteur`, `phase`, `date`].forEach((k) => { pg.tb.f[k] = doc.tb.f[k]; }); });
+      }
       commit(); renderSheet();
     });
     $(`#btnLogo`).onclick = () => $(`#fileLogo`).click();
-    $(`#btnLogoDel`).onclick = () => { doc.tb.logo = null; M.RT.logoSrc = null; M.RT.logoJpeg = null; $(`#logoPrev`).innerHTML = ``; renderSheet(); };
+    $(`#btnLogoDel`).onclick = () => { doc.logo = null; commit(); M.RT.logoSrc = null; M.RT.logoJpeg = null; $(`#logoPrev`).innerHTML = ``; renderSheet(); };
   }
 
   /* ============================================================
@@ -1349,7 +1686,8 @@
   window.CVC = {
     get doc() { return doc; }, get sel() { return sel; }, get view() { return view; },
     addObj, renderAll, commit, placeSymbol, fitSheet, fitDrawing, setTool, newDocument, loadDoc, undo, redo,
-    exportPdf, snapPoint, selectIds, deleteSel, rotateSel, mirrorSel, toggleLegend, byId
+    exportPdf, snapPoint, selectIds, deleteSel, rotateSel, mirrorSel, toggleLegend, toggleTable, byId,
+    addPage, switchPage, delPage, dupPage, movePage, renamePage, togglePalette, saveCmd, chooseFile, openFile, newProject, get FS() { return FS; }, doSave
   };
 
   init();

@@ -26,7 +26,15 @@
 
   <div id="zoomctl" role="group" aria-label="Zoom"></div>
   <div id="props" hidden></div>
-  <div id="status"></div>
+  <div id="tabs">
+    <div id="tablist" role="tablist" aria-label="Feuilles du dessin"></div>
+    <button id="tabadd" type="button" title="Ajouter une feuille" aria-label="Ajouter une feuille">+</button>
+    <button id="tabmenu" type="button" title="Actions sur la feuille : renommer, dupliquer, déplacer, supprimer" aria-label="Actions sur la feuille">&#8943;</button>
+    <span class="sp"></span>
+    <button id="savestate" type="button" title="Enregistrement automatique dans un fichier"></button>
+    <span id="status"></span>
+  </div>
+  <button id="paltoggle" type="button" aria-label="Masquer ou afficher la bibliothèque"></button>
   <div id="edtext" hidden><textarea rows="3" spellcheck="false"></textarea><span>Ctrl+Entrée pour valider</span></div>
   <div id="toast" hidden></div>
 </main>

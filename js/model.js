@@ -15,17 +15,42 @@
 
   const esc = (t) => String(t).replace(/&/g, `&amp;`).replace(/</g, `&lt;`).replace(/>/g, `&gt;`).replace(/"/g, `&quot;`);
 
-  function newDoc() {
+  const TB_FIELDS = { client: ``, operation: ``, titre: ``, lot: ``, auteur: ``, phase: ``, date: ``, echelle: ``, numero: ``, indice: `` };
+  function newPage(name) {
     return {
-      app: `synoptique-cvc`, v: 1,
+      name: name || `Feuille 1`,
       sheet: { format: `A3`, orient: `landscape`, cw: 210, ch: 297, margin: 10, frame: true },
-      grid: { show: true, size: 5, style: `dots`, snap: true, color: `#7b8794` },
-      tb: {
-        show: true, logo: null,
-        f: { client: ``, operation: ``, titre: ``, lot: ``, auteur: ``, phase: ``, date: new Date().toLocaleDateString(`fr-FR`), echelle: ``, numero: ``, indice: `` }
-      },
-      objs: [], customSyms: [], seq: 1
+      tb: { show: true, f: Object.assign({}, TB_FIELDS, { date: new Date().toLocaleDateString(`fr-FR`) }) },
+      objs: []
     };
+  }
+  /* doc.sheet, doc.tb et doc.objs pointent sur la feuille active (doc.pages[doc.cur]) */
+  function newDoc() {
+    const pg = newPage(`Feuille 1`);
+    return {
+      app: `synoptique-cvc`, v: 2,
+      grid: { show: true, size: 5, style: `dots`, snap: true, color: `#7b8794` },
+      logo: null, pages: [pg], cur: 0, sheet: pg.sheet, tb: pg.tb, objs: pg.objs, customSyms: [], seq: 1
+    };
+  }
+  function flush(doc) {
+    if (!doc.pages) return;
+    const p = doc.pages[doc.cur];
+    if (p) { p.sheet = doc.sheet; p.tb = doc.tb; p.objs = doc.objs; }
+  }
+  function activate(doc, i) {
+    doc.cur = Math.max(0, Math.min(i, doc.pages.length - 1));
+    const p = doc.pages[doc.cur];
+    doc.sheet = p.sheet; doc.tb = p.tb; doc.objs = p.objs;
+  }
+  function pageDoc(doc, i) {
+    if (i === doc.cur) return doc;
+    const p = doc.pages[i];
+    return { grid: doc.grid, logo: doc.logo, sheet: p.sheet, tb: p.tb, objs: p.objs, pages: doc.pages, cur: i };
+  }
+  function pagesOf(doc) {
+    if (!doc.pages) return [{ name: ``, objs: doc.objs }];
+    return doc.pages.map((p, i) => ({ name: p.name, objs: i === doc.cur ? doc.objs : p.objs }));
   }
 
   function sheetSize(doc) {
@@ -290,6 +315,74 @@
     return { shapes: out, w: W, h: H };
   }
 
+  /* ---------- Tableau recapitulatif des equipements ---------- */
+  const TCOLS = { ref: `Repère`, desig: `Désignation`, type: `Équipement`, dn: `DN`, debit: `Débit`, puiss: `Puissance`, modele: `Marque / modèle`, note: `Observations`, feuille: `Feuille` };
+  const TCOLS_DEFAULT = [`ref`, `desig`, `type`, `dn`, `debit`, `puiss`, `modele`];
+  function tableRows(doc, o) {
+    const pgs = o.scope === `all` ? pagesOf(doc) : [{ name: doc.pages && doc.pages[doc.cur] ? doc.pages[doc.cur].name : ``, objs: doc.objs }];
+    const rows = [];
+    for (const pg of pgs) {
+      for (const ob of pg.objs) {
+        if (ob.type !== `symbol`) continue;
+        const p = ob.p || {}, d = S.byId[ob.sym];
+        if (o.onlyFilled !== false && !(p.ref || p.dn || p.debit || p.puiss || p.modele || p.desig || p.note)) continue;
+        rows.push({ ref: p.ref || ``, desig: p.desig || ``, type: d ? d.name : ``, dn: p.dn || ``, debit: p.debit || ``, puiss: p.puiss || ``, modele: p.modele || ``, note: p.note || ``, feuille: pg.name || `` });
+      }
+    }
+    const key = (r) => r.ref || `\uffff`;
+    rows.sort((a, b) => key(a).localeCompare(key(b), `fr`, { numeric: true }) || a.type.localeCompare(b.type, `fr`));
+    return rows;
+  }
+  function tableBuild(doc, o, edit) {
+    const size = o.size || 2.6, pad = 1.5, maxw = 55;
+    const cols = (o.cols && o.cols.length ? o.cols : TCOLS_DEFAULT).filter((k) => TCOLS[k]);
+    const rows = tableRows(doc, o);
+    const widths = cols.map((k) => {
+      let w = P.textWidth(TCOLS[k], size, true);
+      for (const r of rows) for (const l of wrap(r[k], size, maxw - 2 * pad, false)) w = Math.max(w, P.textWidth(l, size, false));
+      return Math.min(w, maxw - 2 * pad) + 2 * pad;
+    });
+    let W = widths.reduce((a, b) => a + b, 0);
+    if (W < 70) { const f = 70 / (W || 1); for (let i = 0; i < widths.length; i++) widths[i] *= f; W = 70; }
+    const titleH = o.title ? 8 : 0, headH = size * 1.2 + 2.4;
+    const cells = rows.map((r) => {
+      const ls = cols.map((k, i) => wrap(r[k], size, widths[i] - 2 * pad, false));
+      return { ls, h: Math.max(...ls.map((l) => l.length)) * size * 1.2 + 2 };
+    });
+    const bodyH = cells.reduce((a, c) => a + c.h, 0) + (rows.length ? 0 : (edit ? 7 : 0));
+    const H = titleH + headH + bodyH;
+    const out = [];
+    out.push({ k: `p`, c: rectCmds(o.x, o.y, W, H), s: `#000000`, f: `#ffffff`, w: 0.35, d: null });
+    if (o.title) {
+      out.push({ k: `t`, x: o.x + 2, y: o.y + 5.4, sz: 3.4, tx: o.title, a: `start`, b: true, col: `#000000` });
+      out.push({ k: `p`, c: [[`M`, o.x, o.y + titleH], [`L`, o.x + W, o.y + titleH]], s: `#000000`, f: null, w: 0.25, d: null });
+    }
+    const y0 = o.y + titleH;
+    out.push({ k: `p`, c: rectCmds(o.x, y0, W, headH), s: `#000000`, f: `#eceff3`, w: 0.25, d: null });
+    let x = o.x;
+    cols.forEach((k, i) => {
+      out.push({ k: `t`, x: x + pad, y: y0 + headH / 2 + size * 0.35, sz: size, tx: TCOLS[k], a: `start`, b: true, col: `#000000` });
+      x += widths[i];
+      if (i < cols.length - 1) out.push({ k: `p`, c: [[`M`, x, y0], [`L`, x, o.y + H]], s: `#000000`, f: null, w: 0.2, d: null });
+    });
+    let y = y0 + headH;
+    cells.forEach((c) => {
+      out.push({ k: `p`, c: [[`M`, o.x, y], [`L`, o.x + W, y]], s: `#000000`, f: null, w: 0.15, d: null });
+      let cx = o.x;
+      c.ls.forEach((ls, i) => {
+        ls.forEach((l, j) => out.push({ k: `t`, x: cx + pad, y: y + 1 + size * 0.85 + j * size * 1.2, sz: size, tx: l, a: `start`, col: `#000000` }));
+        cx += widths[i];
+      });
+      y += c.h;
+    });
+    if (!rows.length && edit) {
+      out.push({ k: `p`, c: [[`M`, o.x, y], [`L`, o.x + W, y]], s: `#000000`, f: null, w: 0.15, d: null });
+      out.push({ k: `t`, x: o.x + pad, y: y + 4.6, sz: size, tx: `(aucun équipement renseigné : saisissez les étiquettes des pictos)`, a: `start`, col: `#a0a7b0` });
+    }
+    if (edit) out.push({ k: `h`, c: rectCmds(o.x, o.y, W, H) });
+    return { shapes: out, w: W, h: H, rows, cols };
+  }
+
   /* ---------- Cartouche ---------- */
   function fitText(txt, maxw, size, maxLines, minSize, bold) {
     let sz = size;
@@ -322,7 +415,7 @@
     for (const c of L.cells) {
       out.push({ k: `p`, c: rectCmds(c.x, c.y, c.w, c.h), s: `#000000`, f: null, w: 0.25, d: null });
       if (c.key === `logo`) {
-        const lg = doc.tb.logo;
+        const lg = doc.logo;
         if (lg && lg.w && lg.h) {
           const aw = c.w - 4, ah = c.h - 4, sc = Math.min(aw / lg.w, ah / lg.h);
           const w = lg.w * sc, h = lg.h * sc;
@@ -356,6 +449,7 @@
     if (o.type === `rect`) return rectShapes(o, opt);
     if (o.type === `text`) return textShapes(o, opt);
     if (o.type === `legend`) return legendBuild(doc, o, opt && opt.edit).shapes;
+    if (o.type === `table`) return tableBuild(doc, o, opt && opt.edit).shapes;
     return [];
   }
 
@@ -383,6 +477,7 @@
       return [Math.min(...cs.map((p) => p[0])), Math.min(...cs.map((p) => p[1])), Math.max(...cs.map((p) => p[0])), Math.max(...cs.map((p) => p[1]))];
     }
     if (o.type === `legend`) { const L = legendBuild(doc, o, false); return [o.x, o.y, o.x + L.w, o.y + L.h]; }
+    if (o.type === `table`) { const L = tableBuild(doc, o, false); return [o.x, o.y, o.x + L.w, o.y + L.h]; }
     return [0, 0, 0, 0];
   }
 
@@ -472,7 +567,7 @@
     return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error(`Image illisible`)); im.src = src; });
   }
   async function prepareLogo(doc) {
-    const lg = doc.tb.logo;
+    const lg = doc.logo;
     if (!lg) { RT.logoJpeg = null; RT.logoSrc = null; return; }
     if (RT.logoSrc === lg.data && RT.logoJpeg) return;
     const im = await loadImage(lg.data);
@@ -489,10 +584,15 @@
     RT.logoSrc = lg.data;
   }
 
-  async function exportPdfBlob(doc) {
+  async function exportPdfBlob(doc, scope) {
+    flush(doc);
     await prepareLogo(doc);
-    const [pw, ph] = sheetSize(doc);
-    return P.build(exportShapes(doc), pw, ph, doc.tb.f.titre || `Synoptique CVC`);
+    const idx = scope === `current` || !doc.pages ? [doc.cur || 0] : doc.pages.map((_, i) => i);
+    const pages = idx.map((i) => {
+      const pd = pageDoc(doc, i), sz = sheetSize(pd);
+      return { shapes: exportShapes(pd), w: sz[0], h: sz[1] };
+    });
+    return P.build(pages, doc.tb.f.titre || `Synoptique CVC`);
   }
 
   async function exportPngBlob(doc, dpi) {
@@ -510,12 +610,16 @@
 
   /* ---------- Sauvegarde ---------- */
   function snapshotJSON(doc) {
-    return JSON.stringify(doc, (k, v) => (k === `logo` || k === `customSyms`) ? undefined : v);
+    flush(doc);
+    return JSON.stringify({ grid: doc.grid, seq: doc.seq, pages: doc.pages });
   }
-  function fullJSON(doc) { return JSON.stringify(doc); }
+  function fullJSON(doc) {
+    flush(doc);
+    return JSON.stringify({ app: `synoptique-cvc`, v: 2, grid: doc.grid, seq: doc.seq, logo: doc.logo, customSyms: doc.customSyms, cur: doc.cur, pages: doc.pages });
+  }
 
   window.MODEL = {
-    FORMATS, RT, esc, newDoc, sheetSize, dashArr, symM, portWorld, symBBox, symShapes, labelBox, labelLines,
+    FORMATS, RT, esc, newDoc, newPage, flush, activate, pageDoc, pagesOf, tableRows, tableBuild, TCOLS, TCOLS_DEFAULT, sheetSize, dashArr, symM, portWorld, symBBox, symShapes, labelBox, labelLines,
     lineShapes, rectShapes, textShapes, textInfo, legendBuild, legendEntries, lineKey, tbShapes, tbLayout,
     sheetShapes, objShapes, bboxObj, junctionShapes, exportShapes, shapeSvg, shapesSvg, exportSvgString,
     exportPdfBlob, exportPngBlob, prepareLogo, loadImage, snapshotJSON, fullJSON, rectCmds, trig

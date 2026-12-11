@@ -131,7 +131,12 @@
   let saveT = null;
   function scheduleSave() {
     clearTimeout(saveT);
-    saveT = setTimeout(() => { safeSet(`cvc_autosave`, M.fullJSON(doc)); }, 700);
+    saveT = setTimeout(() => {
+      if (!safeSet(`cvc_autosave`, M.fullJSON(doc)) && !scheduleSave.warned) {
+        scheduleSave.warned = true;
+        toast(`Sauvegarde automatique impossible (dessin trop volumineux). Utilisez Fichier, Enregistrer.`);
+      }
+    }, 700);
   }
 
   function loadDoc(d, silent) {
@@ -376,9 +381,11 @@
     });
   }
   const workW = () => el.cv.clientWidth, workH = () => el.cv.clientHeight;
+  let viewRaf = 0;
   function updateView() {
     el.world.setAttribute(`transform`, `translate(${r2(view.x)} ${r2(view.y)}) scale(${view.z})`);
-    updateGrid(); renderOverlay(); syncToolbar();
+    if (viewRaf) return;
+    viewRaf = requestAnimationFrame(() => { viewRaf = 0; updateGrid(); renderOverlay(); syncToolbar(); });
   }
   function zoomAt(px, py, f) {
     const nz = Math.max(0.05, Math.min(80, view.z * f));
@@ -410,6 +417,9 @@
     el.gridrect.setAttribute(`width`, pw); el.gridrect.setAttribute(`height`, ph);
     const visible = g.show && g.size * view.z >= 5;
     el.gridrect.style.display = visible ? `` : `none`;
+    const key = g.size + g.style + g.color + Math.round(view.z * 100);
+    if (key === updateGrid.key) return;
+    updateGrid.key = key;
     el.gridpat.setAttribute(`width`, g.size); el.gridpat.setAttribute(`height`, g.size);
     if (g.style === `squares`) {
       el.gridpat.innerHTML = `<path d="M${g.size} 0H0V${g.size}" fill="none" stroke="${g.color}" stroke-width="${r2(1 / view.z * 100) / 100}" opacity="0.55"/>`;

@@ -386,11 +386,27 @@
     return [0, 0, 0, 0];
   }
 
-  /* ---------- Jonctions (points sur les piquages en T) ---------- */
+  /* ---------- Jonctions (points sur les piquages en T) ----------
+     Index spatial par cellules de 20 mm : cout proportionnel au nombre de traits. */
   function junctionShapes(doc) {
     const lines = doc.objs.filter((o) => o.type === `line` && o.pts.length >= 2);
-    if (lines.length > 600) return [];
-    const out = [], seen = new Set();
+    if (lines.length < 2) return [];
+    const CELL = 20, cells = new Map(), epCount = new Map();
+    const ck = (i, j) => i * 100003 + j;
+    const pk = (p) => r3(p[0]) + `_` + r3(p[1]);
+    lines.forEach((l, li) => {
+      for (const e of [0, l.pts.length - 1]) { const k = pk(l.pts[e]); epCount.set(k, (epCount.get(k) || 0) + 1); }
+      for (let i = 0; i < l.pts.length - 1; i++) {
+        const a = l.pts[i], b = l.pts[i + 1];
+        const i0 = Math.floor((Math.min(a[0], b[0]) - 0.1) / CELL), i1 = Math.floor((Math.max(a[0], b[0]) + 0.1) / CELL);
+        const j0 = Math.floor((Math.min(a[1], b[1]) - 0.1) / CELL), j1 = Math.floor((Math.max(a[1], b[1]) + 0.1) / CELL);
+        for (let x = i0; x <= i1; x++) for (let y = j0; y <= j1; y++) {
+          const k = ck(x, y); let arr = cells.get(k);
+          if (!arr) { arr = []; cells.set(k, arr); }
+          arr.push([li, i]);
+        }
+      }
+    });
     const onSeg = (p, a, b) => {
       const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
       if (l2 < 1e-9) return false;
@@ -398,25 +414,28 @@
       if (t < -1e-6 || t > 1 + 1e-6) return false;
       return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]) < 0.05;
     };
-    for (const l of lines) {
+    const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.05;
+    const out = [], seen = new Set();
+    lines.forEach((l, li) => {
       for (const idx of [0, l.pts.length - 1]) {
-        const p = l.pts[idx], key = r3(p[0]) + `_` + r3(p[1]);
+        const p = l.pts[idx], key = pk(p);
         if (seen.has(key)) continue;
-        let inc = 0, col = l.color || `#000000`, wmax = l.w || 0.7;
-        for (const m of lines) {
-          for (const e of [0, m.pts.length - 1]) if (Math.hypot(m.pts[e][0] - p[0], m.pts[e][1] - p[1]) < 0.05) { inc += 1; wmax = Math.max(wmax, m.w || 0.7); }
-          for (let i = 0; i < m.pts.length - 1; i++) {
-            if (onSeg(p, m.pts[i], m.pts[i + 1]) && !(Math.hypot(m.pts[i][0] - p[0], m.pts[i][1] - p[1]) < 0.05 && i === 0) && !(Math.hypot(m.pts[i + 1][0] - p[0], m.pts[i + 1][1] - p[1]) < 0.05 && i + 1 === m.pts.length - 1)) {
-              inc += 2; col = m.color || col; break;
-            }
-          }
+        let inc = epCount.get(key) || 1, col = l.color || `#000000`, wmax = l.w || 0.7;
+        const cand = cells.get(ck(Math.floor(p[0] / CELL), Math.floor(p[1] / CELL))) || [];
+        const done = new Set();
+        for (const [mi, si] of cand) {
+          if (mi === li || done.has(mi)) continue;
+          const m = lines[mi];
+          if (near(p, m.pts[0]) || near(p, m.pts[m.pts.length - 1])) { wmax = Math.max(wmax, m.w || 0.7); continue; }
+          if (onSeg(p, m.pts[si], m.pts[si + 1])) { done.add(mi); inc += 2; col = m.color || col; wmax = Math.max(wmax, m.w || 0.7); }
         }
         if (inc >= 3) {
           seen.add(key);
-          out.push({ k: `p`, c: S.ellipseCmds(p[0], p[1], Math.max(0.9, wmax * 0.9), Math.max(0.9, wmax * 0.9)), s: col, f: col, w: 0.05, d: null });
+          const r = Math.max(0.9, wmax * 0.9);
+          out.push({ k: `p`, c: S.ellipseCmds(p[0], p[1], r, r), s: col, f: col, w: 0.05, d: null });
         }
       }
-    }
+    });
     return out;
   }
 

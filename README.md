@@ -8,7 +8,7 @@ Télécharger le dépôt (bouton vert « Code », puis « Download ZIP »), extr
 
 ## Utilisation
 
-La bande verticale de droite contient la bibliothèque de pictogrammes, classée par thème. Chaque thème se déplie avec la flèche située devant son nom. La barre de recherche en haut de la bande filtre tous les thèmes. Un picto se glisse sur la feuille, ou se place au centre de la vue par un double-clic sur sa vignette. La languette située sur le bord droit de l'écran (ou la touche P) replie la bande pour agrandir la zone de dessin.
+La bande verticale de droite contient la bibliothèque de pictogrammes, classée par thème. Chaque thème se déplie avec la flèche située devant son nom. La barre de recherche en haut de la bande filtre tous les thèmes. Un picto se glisse sur la feuille, ou se place au centre de la vue par un double-clic sur sa vignette. La bibliothèque compte 200 pictos. La recherche porte sur le nom, les abréviations courantes (ECS, PAC, CTA, DRV, Distech, Socomec…) et le nom du thème. Une étoile sur chaque vignette ajoute le picto aux favoris, affichés en tête de liste. Les huit derniers pictos posés sont rappelés dans « Récemment utilisés ». Un survol d'une demi-seconde affiche un aperçu agrandi avec le nom, le thème et le nombre de points de raccordement. Le premier bouton à droite de la recherche bascule entre vignettes et liste, le second replie ou déplie tous les thèmes. La languette située sur le bord droit de l'écran (ou la touche P) replie la bande pour agrandir la zone de dessin.
 
 La bande horizontale du haut regroupe les menus Fichier, Feuille, Cartouche et Légende, puis les outils : sélection, main, trait, cadre, texte et gomme. Viennent ensuite la rotation, le miroir, annuler et rétablir, la couleur, l'épaisseur, le style du trait, la flèche de sens d'écoulement, et enfin les réglages de grille et d'aimantation.
 
@@ -44,7 +44,7 @@ Un picto ou un texte sélectionné affiche une flèche ronde reliée à sa forme
 
 ### Pictos personnalisés
 
-Le bouton « Importer un picto SVG » en bas de la bande de droite ajoute un fichier SVG au thème « Mes pictos (SVG) ». Le picto est redimensionné à 10 mm et dispose de quatre points de raccordement. La bibliothèque personnelle est conservée dans le navigateur et les pictos utilisés sont aussi enregistrés dans les fichiers de dessin.
+Le bouton « Importer un picto SVG » en bas de la bande de droite ajoute un fichier SVG au thème « Mes pictos (SVG) ». Le picto est redimensionné à 10 mm et dispose de quatre points de raccordement. La bibliothèque personnelle est conservée dans le navigateur et les pictos utilisés sont aussi enregistrés dans les fichiers de dessin. Le crayon d'une vignette personnalisée la renomme. Les boutons « Exporter mes pictos » et « Importer une bibliothèque » échangent la bibliothèque personnelle sous forme de fichier, par exemple entre deux postes. À l'import, les pictos déjà présents sont conservés et les définitions invalides sont ignorées.
 
 ### Enregistrer et exporter
 

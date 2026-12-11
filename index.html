@@ -40,11 +40,19 @@
 
 <aside id="palette" aria-label="Bibliothèque de pictogrammes">
   <div class="ph">
-    <input id="q" type="search" placeholder="Rechercher un picto…" autocomplete="off" aria-label="Rechercher un pictogramme">
+    <div class="srow">
+      <input id="q" type="search" placeholder="Rechercher un picto…" autocomplete="off" aria-label="Rechercher un pictogramme">
+      <button id="pview" type="button" aria-label="Affichage en liste ou en vignettes"></button>
+      <button id="pfold" type="button" title="Tout replier ou tout déplier" aria-label="Tout replier ou tout déplier"></button>
+    </div>
   </div>
   <div id="plist"></div>
   <div class="pf">
     <button id="btnImportSvg" type="button">Importer un picto SVG…</button>
+    <div class="pf2">
+      <button id="btnLibExport" type="button" title="Enregistre vos pictos personnalisés dans un fichier à partager">Exporter mes pictos</button>
+      <button id="btnLibImport" type="button" title="Ajoute les pictos d'un fichier de bibliothèque">Importer une bibliothèque</button>
+    </div>
   </div>
 </aside>
 
@@ -52,6 +60,8 @@
 <input type="file" id="fileOpen" accept=".json,application/json" hidden>
 <input type="file" id="fileSvg" accept=".svg,image/svg+xml" multiple hidden>
 <input type="file" id="fileLogo" accept="image/*" hidden>
+<input type="file" id="fileLib" accept=".json,application/json" hidden>
+<div id="ppreview" hidden></div>
 
 <script src="js/symbols.js"></script>
 <script src="js/pdf.js"></script>

@@ -60,6 +60,11 @@
     fit: `<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="8" y="8" width="8" height="8"/>`,
     fitd: `<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path d="M8 15l3-4 2 2 3-4"/>`,
     table: `<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 10h18M3 14.500h18M9 5v14"/>`,
+    star: `<path d="M12 3l2.700 5.600 6.100.9-4.400 4.300 1 6.100L12 17l-5.400 2.900 1-6.100L3.200 9.500l6.100-.9z"/>`,
+    edit: `<path d="M4 20h4L19 9l-4-4L4 16z"/>`,
+    list: `<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>`,
+    gridv: `<rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/>`,
+    fold: `<path d="M6 9l6-5 6 5M6 15l6 5 6-5"/>`,
     caret: `<path d="M2 3l3 3 3-3"/>`,
     arr: `<path d="M3 1l4 4-4 4"/>`
   };
@@ -97,7 +102,7 @@
   function loadCustomLibrary() {
     const t = safeGet(`cvc_custom_syms`);
     if (!t) return;
-    try { JSON.parse(t).forEach((d) => S.addCustom(d)); } catch (e) { /* bibliotheque illisible */ }
+    try { JSON.parse(t).forEach((d) => { const k = S.clean(d); if (k) S.addCustom(k); }); } catch (e) { /* bibliotheque illisible */ }
   }
   function saveCustomLibrary() {
     safeSet(`cvc_custom_syms`, JSON.stringify(S.list.filter((d) => d.custom)));
@@ -295,6 +300,7 @@
     doc.grid = Object.assign(base.grid, d.grid || {});
     doc.logo = logo; doc.pages = pages;
     doc.customSyms = Array.isArray(d.customSyms) ? d.customSyms : [];
+    doc.customSyms = doc.customSyms.map((c) => S.clean(c)).filter(Boolean);
     doc.customSyms.forEach((c) => { if (!S.byId[c.id]) S.addCustom(c); });
     let mx = 0;
     pages.forEach((pg) => pg.objs.forEach((o) => { mx = Math.max(mx, parseInt(String(o.id).replace(/\D/g, ``), 10) || 0); }));
@@ -763,7 +769,7 @@
   function placeSymbol(id, wx, wy) {
     const o = newSymbol(id, doc.grid.snap ? snapGrid(wx) : wx, doc.grid.snap ? snapGrid(wy) : wy);
     if (opts.magnet) magnetSymbol(o);
-    addObj(o);
+    addObj(o); pushRecent(id);
     sel = new Set([o.id]);
     commit(); renderAll(); renderProps(); syncToolbar();
   }
@@ -1457,6 +1463,9 @@
     $(`#fileOpen`).addEventListener(`change`, (e) => { const f = e.target.files[0]; e.target.value = ``; if (f) readFile(f, (t) => loadDoc(JSON.parse(t))); });
     $(`#fileSvg`).addEventListener(`change`, (e) => { const fs = Array.from(e.target.files); e.target.value = ``; importSvgFiles(fs); });
     $(`#btnImportSvg`).addEventListener(`click`, () => $(`#fileSvg`).click());
+    $(`#btnLibExport`).addEventListener(`click`, exportLib);
+    $(`#btnLibImport`).addEventListener(`click`, () => $(`#fileLib`).click());
+    $(`#fileLib`).addEventListener(`change`, (e) => { const f = e.target.files[0]; e.target.value = ``; if (f) readFile(f, (t) => importLib(t)); });
     $(`#fileLogo`).addEventListener(`change`, (e) => {
       const f = e.target.files[0]; e.target.value = ``;
       if (!f) return;
@@ -1491,45 +1500,160 @@
     const inner = shapes.map((s) => (s.k === `p` ? M.shapeSvg(Object.assign({}, s, { w: Math.max(s.w, 1.15 / k) })) : M.shapeSvg(s))).join(``);
     return `<svg viewBox="${r2(b[0] - pad)} ${r2(b[1] - pad)} ${r2(w)} ${r2(h)}" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><g stroke-linecap="round">${inner}</g></svg>`;
   }
-  const openState = new Set([`prod`]);
+  const openState = new Set([`__fav`, `__rec`, `prod`]);
+  const lib = { fav: readArr(`cvc_fav`), rec: readArr(`cvc_recent`), view: safeGet(`cvc_pview`) === `list` ? `list` : `grid` };
+  function readArr(k) {
+    try { const a = JSON.parse(safeGet(k) || `[]`); return Array.isArray(a) ? a.filter((x) => typeof x === `string`) : []; } catch (e) { return []; }
+  }
+  const tileCache = new Map();
+  function tileCached(d) {
+    let t = tileCache.get(d.id);
+    if (!t) { t = tileSvg(d); tileCache.set(d.id, t); }
+    return t;
+  }
+  function pushRecent(id) {
+    lib.rec = [id].concat(lib.rec.filter((x) => x !== id)).slice(0, 8);
+    safeSet(`cvc_recent`, JSON.stringify(lib.rec));
+    clearTimeout(pushRecent.t);
+    pushRecent.t = setTimeout(refreshPalette, 60);
+  }
+  function toggleFav(id) {
+    const i = lib.fav.indexOf(id);
+    if (i >= 0) lib.fav.splice(i, 1); else lib.fav.unshift(id);
+    safeSet(`cvc_fav`, JSON.stringify(lib.fav));
+    refreshPalette();
+  }
+
   function buildPalette() {
+    $(`#pfold`).innerHTML = icon(`fold`);
     $(`#q`).addEventListener(`input`, refreshPalette);
+    $(`#pview`).addEventListener(`click`, () => { lib.view = lib.view === `list` ? `grid` : `list`; safeSet(`cvc_pview`, lib.view); refreshPalette(); });
+    $(`#pfold`).addEventListener(`click`, () => {
+      if (openState.size) openState.clear();
+      else { openState.add(`__fav`); openState.add(`__rec`); S.cats.forEach((c) => openState.add(c[0])); }
+      refreshPalette();
+    });
     $(`#plist`).addEventListener(`toggle`, (e) => { const d = e.target; if (d.dataset && d.dataset.cat && !$(`#q`).value) { d.open ? openState.add(d.dataset.cat) : openState.delete(d.dataset.cat); } }, true);
     $(`#plist`).addEventListener(`dragstart`, (e) => {
+      hidePreview();
       const t = e.target.closest(`.tile`); if (!t) return;
       e.dataTransfer.setData(`text/plain`, `sym:` + t.dataset.sym); e.dataTransfer.effectAllowed = `copy`;
-      const dd = t.querySelector(`svg`); if (dd) e.dataTransfer.setDragImage(dd, 20, 15);
+      const dd = t.querySelector(`svg:not(.ic)`); if (dd) e.dataTransfer.setDragImage(dd, 20, 15);
     });
     $(`#plist`).addEventListener(`click`, (e) => {
+      const st = e.target.closest(`.star`);
+      if (st) { e.preventDefault(); e.stopPropagation(); toggleFav(st.dataset.id); return; }
+      const rn = e.target.closest(`.ren`);
+      if (rn) {
+        e.preventDefault(); e.stopPropagation();
+        const d = S.byId[rn.dataset.id]; if (!d) return;
+        const n = prompt(`Nom du picto :`, d.name);
+        if (n && n.trim()) { d.name = n.trim().slice(0, 80); d.search = S.norm(d.name + ` ` + (d.kw || ``)); saveCustomLibrary(); refreshPalette(); }
+        return;
+      }
       const x = e.target.closest(`.del`);
       if (x) {
         e.preventDefault(); e.stopPropagation();
-        const id = x.dataset.id, used = doc.objs.some((o) => o.type === `symbol` && o.sym === id);
-        if (confirm(used ? `Ce picto est utilisé dans le dessin. Le supprimer de la bibliothèque ?` : `Supprimer ce picto de la bibliothèque ?`)) { S.removeCustom(id); saveCustomLibrary(); refreshPalette(); }
-        return;
+        const id = x.dataset.id, used = doc.pages.some((pg, i) => (i === doc.cur ? doc.objs : pg.objs).some((o) => o.type === `symbol` && o.sym === id));
+        if (confirm(used ? `Ce picto est utilisé dans le dessin. Le supprimer de la bibliothèque ?` : `Supprimer ce picto de la bibliothèque ?`)) {
+          S.removeCustom(id); tileCache.delete(id);
+          lib.fav = lib.fav.filter((f) => f !== id); lib.rec = lib.rec.filter((f) => f !== id);
+          safeSet(`cvc_fav`, JSON.stringify(lib.fav)); safeSet(`cvc_recent`, JSON.stringify(lib.rec));
+          saveCustomLibrary(); refreshPalette();
+        }
       }
     });
     $(`#plist`).addEventListener(`dblclick`, (e) => {
+      if (e.target.closest(`button`)) return;
       const t = e.target.closest(`.tile`); if (!t) return;
       const c = toWorld(el.cv.getBoundingClientRect().left + workW() / 2, el.cv.getBoundingClientRect().top + workH() / 2);
       placeSymbol(t.dataset.sym, c[0], c[1]);
     });
+    /* Apercu agrandi au survol */
+    $(`#plist`).addEventListener(`mouseover`, (e) => {
+      const t = e.target.closest(`.tile`);
+      if (!t || t === pv.cur) return;
+      hidePreview(); pv.cur = t;
+      pv.t = setTimeout(() => showPreview(t), 450);
+    });
+    $(`#plist`).addEventListener(`mouseout`, (e) => { const t = e.target.closest(`.tile`); if (t && !t.contains(e.relatedTarget)) hidePreview(); });
+    $(`#plist`).addEventListener(`scroll`, hidePreview);
+    $(`#plist`).addEventListener(`mousedown`, hidePreview);
     refreshPalette();
   }
+
+  const pv = { t: null, cur: null };
+  function hidePreview() { clearTimeout(pv.t); pv.cur = null; const c = $(`#ppreview`); if (c) c.hidden = true; }
+  function showPreview(t) {
+    const d = S.byId[t.dataset.sym], card = $(`#ppreview`); if (!d) return;
+    const cat = S.cats.find((c) => c[0] === d.cat);
+    card.innerHTML = `<div class="pvsvg">${tileSvg(d)}</div><b>${M.esc(d.name)}</b><small>Thème : ${M.esc(cat ? cat[1] : ``)}</small><small>Points de raccordement : ${d.ports.length}</small>`;
+    card.hidden = false;
+    const r = t.getBoundingClientRect(), pr = $(`#palette`).getBoundingClientRect();
+    card.style.left = Math.max(8, pr.left - card.offsetWidth - 12) + `px`;
+    card.style.top = Math.max(8, Math.min(r.top, window.innerHeight - card.offsetHeight - 8)) + `px`;
+  }
+
   function openCat(id) { openState.add(id); refreshPalette(); }
+  function tile(d) {
+    const fav = lib.fav.indexOf(d.id) >= 0, ft = fav ? `Retirer des favoris` : `Ajouter aux favoris`;
+    return `<div class="tile" draggable="true" data-sym="${d.id}" title="${M.esc(d.name)} (glisser sur le dessin ou double-clic)">` +
+      `<button class="star${fav ? ` on` : ``}" data-id="${d.id}" title="${ft}" aria-label="${ft}">${icon(`star`, `ic`)}</button>` +
+      tileCached(d) + `<span>${M.esc(d.name)}</span>` +
+      (d.custom ? `<button class="ren" data-id="${d.id}" title="Renommer ce picto" aria-label="Renommer">${icon(`edit`, `ic`)}</button><button class="del" data-id="${d.id}" title="Supprimer ce picto">×</button>` : ``) + `</div>`;
+  }
+  function section(key, title, list, forceOpen) {
+    const open = forceOpen || openState.has(key);
+    return `<details data-cat="${key}"${open ? ` open` : ``}><summary>${icon(`arr`, `arr`)}${M.esc(title)}<span class="cnt">${list.length}</span></summary><div class="grid">` +
+      (list.length ? list.map(tile).join(``) : `<div class="empty" style="grid-column:1/4">Aucun picto. Utilisez « Importer un picto SVG » ou « Importer une bibliothèque ».</div>`) + `</div></details>`;
+  }
   function refreshPalette() {
+    hidePreview();
+    const box = $(`#plist`), st = box.scrollTop;
     const q = S.norm($(`#q`).value.trim());
     const words = q.split(/\s+/).filter(Boolean);
-    let html = ``;
-    for (const c of S.cats) {
-      const list = S.list.filter((d) => d.cat === c[0] && words.every((w) => d.search.indexOf(w) >= 0));
-      if (!list.length && (q || c[0] !== `custom`)) continue;
-      const open = q ? true : openState.has(c[0]);
-      html += `<details data-cat="${c[0]}"${open ? ` open` : ``}><summary>${icon(`arr`, `arr`)}${M.esc(c[1])}<span class="cnt">${list.length}</span></summary><div class="grid">` +
-        (list.length ? list.map((d) => `<div class="tile" draggable="true" data-sym="${d.id}" title="${M.esc(d.name)} (glisser sur le dessin ou double-clic)">${tileSvg(d)}<span>${M.esc(d.name)}</span>${d.custom ? `<button class="del" data-id="${d.id}" title="Supprimer ce picto">×</button>` : ``}</div>`).join(``) : `<div class="empty" style="grid-column:1/4">Aucun picto. Utilisez « Importer un picto SVG ».</div>`) +
-        `</div></details>`;
+    let html = ``, total = 0;
+    if (!q) {
+      const fav = lib.fav.map((id) => S.byId[id]).filter(Boolean);
+      const rec = lib.rec.map((id) => S.byId[id]).filter(Boolean);
+      if (fav.length) html += section(`__fav`, `Favoris`, fav);
+      if (rec.length) html += section(`__rec`, `Récemment utilisés`, rec);
     }
-    $(`#plist`).innerHTML = html || `<div class="empty">Aucun picto ne correspond à la recherche.</div>`;
+    for (const c of S.cats) {
+      const list = S.list.filter((d) => d.cat === c[0] && words.every((w) => d.search.indexOf(w) >= 0 || d.id.indexOf(w) >= 0));
+      if (!list.length && (q || c[0] !== `custom`)) continue;
+      total += list.length;
+      html += section(c[0], c[1], list, !!q);
+    }
+    if (q) html = `<div class="rescount">` + total + ` résultat(s)</div>` + html;
+    box.innerHTML = html || `<div class="empty">Aucun picto ne correspond à la recherche.</div>`;
+    box.classList.toggle(`list`, lib.view === `list`);
+    box.scrollTop = st;
+    const vb = $(`#pview`);
+    if (vb) { vb.innerHTML = icon(lib.view === `list` ? `gridv` : `list`); vb.title = lib.view === `list` ? `Afficher en vignettes` : `Afficher en liste`; }
+    const eb = $(`#btnLibExport`); if (eb) eb.disabled = !S.list.some((d) => d.custom);
+  }
+
+  /* ---------- Bibliotheque personnelle : export et import ---------- */
+  function exportLib() {
+    const list = S.list.filter((d) => d.custom).map((d) => ({ id: d.id, cat: d.cat, name: d.name, kw: d.kw, shapes: d.shapes, ports: d.ports, custom: true }));
+    if (!list.length) { toast(`Aucun picto personnalisé à exporter.`); return; }
+    download(new Blob([JSON.stringify({ app: `synoptique-cvc-lib`, v: 1, syms: list })], { type: `application/json` }), `bibliotheque-pictos.cvclib.json`);
+    toast(list.length + ` picto(s) exporté(s).`);
+  }
+  function importLib(text) {
+    const d = JSON.parse(text);
+    const arr = Array.isArray(d) ? d : (d && d.syms);
+    if (!Array.isArray(arr)) throw new Error(`Fichier de bibliothèque non reconnu`);
+    let n = 0, dup = 0, bad = 0;
+    arr.forEach((c) => {
+      const k = S.clean(c);
+      if (!k) { bad++; return; }
+      if (S.byId[k.id]) { dup++; return; }
+      S.addCustom(k); n++;
+    });
+    saveCustomLibrary(); openCat(`custom`);
+    toast(n + ` picto(s) importé(s)` + (dup ? `, ` + dup + ` déjà présent(s)` : ``) + (bad ? `, ` + bad + ` ignoré(s) car invalide(s)` : ``) + `.`);
   }
 
   /* ============================================================

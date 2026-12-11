@@ -32,15 +32,15 @@ Le bouton Légende crée une légende automatique à partir des pictos et des tr
 
 ### Feuilles multiples
 
-Un fichier peut contenir plusieurs feuilles, chacune avec son format, son orientation et son cartouche. Les onglets se trouvent en bas à gauche de la zone de dessin. Le bouton « + » ajoute une feuille qui reprend le format et les champs du cartouche de la feuille active. Un double-clic sur un onglet le renomme. Un clic droit sur l'onglet (ou le bouton « … ») permet de dupliquer, déplacer ou supprimer la feuille. Dans le formulaire du cartouche, une case permet de recopier le maître d'ouvrage, l'opération, le lot, l'auteur, la phase et la date sur toutes les feuilles. Le logo est commun à toutes les feuilles.
+Un fichier peut contenir plusieurs feuilles, chacune avec son format, son orientation et son cartouche. Les onglets se trouvent en bas à gauche de la zone de dessin. Le bouton « + » ajoute une feuille qui reprend le format et les champs du cartouche de la feuille active. Pour changer l'ordre des feuilles, il suffit d'attraper l'onglet et de le glisser à sa nouvelle place. Un double-clic sur un onglet le renomme. Un clic droit sur l'onglet ouvre un menu pour renommer, dupliquer ou supprimer la feuille. Dans le formulaire du cartouche, une case permet de recopier le maître d'ouvrage, l'opération, le lot, l'auteur, la phase et la date sur toutes les feuilles. Le logo est commun à toutes les feuilles.
 
 ### Tableau récapitulatif des équipements
 
 Le bouton Tableau crée un tableau à partir des pictos dont l'étiquette est renseignée (repère, DN, débit, puissance, marque et modèle, note) ou dont la désignation est saisie. La désignation est un champ du panneau de gauche, propre au tableau, qui ne s'affiche pas sur le picto. Le tableau est trié par repère et se met à jour seul. Le panneau de gauche permet de choisir les colonnes, de limiter le tableau à la feuille active ou de l'étendre à toutes les feuilles, et d'exporter le contenu en CSV (séparateur point-virgule, lisible directement dans Excel).
 
-### Rotation à la souris
+### Rotation à la souris (pictos et textes)
 
-Un picto ou un texte sélectionné affiche une boule verte au-dessus de sa forme. Il suffit de l'attraper et de tourner d'un côté ou de l'autre. L'angle se cale tous les 15°, et la touche Alt permet un angle libre. Les traits reliés au picto suivent la rotation.
+Un picto ou un texte sélectionné affiche une flèche ronde reliée à sa forme, comme dans PowerPoint. Il suffit de l'attraper et de tourner d'un côté ou de l'autre. La flèche reste du même côté de la forme et tourne avec elle. L'angle se cale tous les 15°, et la touche Alt permet un angle libre. Les traits reliés au picto suivent la rotation.
 
 ### Pictos personnalisés
 

@@ -481,6 +481,21 @@
     return [0, 0, 0, 0];
   }
 
+  /* Milieu du bord haut de la forme (avant rotation), ramene dans le plan.
+     (ux, uy) est le vecteur unitaire qui pointe vers le haut de la forme tournee. */
+  function rotAnchor(o) {
+    let lx, ly;
+    if (o.type === `text`) {
+      const t = textInfo(o), af = o.align === `middle` ? 0.5 : (o.align === `end` ? 1 : 0);
+      lx = t.w * (0.5 - af); ly = 0;
+    } else {
+      const b = symBBox(Object.assign({}, o, { rot: 0 }));
+      lx = (b[0] + b[2]) / 2 - o.x; ly = b[1] - o.y;
+    }
+    const th = (o.rot || 0) * Math.PI / 180, c = Math.cos(th), s = Math.sin(th);
+    return { bx: o.x + lx * c - ly * s, by: o.y + lx * s + ly * c, ux: s, uy: -c };
+  }
+
   /* ---------- Jonctions (points sur les piquages en T) ----------
      Index spatial par cellules de 20 mm : cout proportionnel au nombre de traits. */
   function junctionShapes(doc) {
@@ -619,7 +634,7 @@
   }
 
   window.MODEL = {
-    FORMATS, RT, esc, newDoc, newPage, flush, activate, pageDoc, pagesOf, tableRows, tableBuild, TCOLS, TCOLS_DEFAULT, sheetSize, dashArr, symM, portWorld, symBBox, symShapes, labelBox, labelLines,
+    FORMATS, RT, esc, newDoc, newPage, flush, activate, pageDoc, pagesOf, tableRows, tableBuild, TCOLS, TCOLS_DEFAULT, sheetSize, dashArr, symM, portWorld, symBBox, rotAnchor, symShapes, labelBox, labelLines,
     lineShapes, rectShapes, textShapes, textInfo, legendBuild, legendEntries, lineKey, tbShapes, tbLayout,
     sheetShapes, objShapes, bboxObj, junctionShapes, exportShapes, shapeSvg, shapesSvg, exportSvgString,
     exportPdfBlob, exportPngBlob, prepareLogo, loadImage, snapshotJSON, fullJSON, rectCmds, trig

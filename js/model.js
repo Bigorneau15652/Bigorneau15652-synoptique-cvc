@@ -29,7 +29,7 @@
     const pg = newPage(`Feuille 1`);
     return {
       app: `synoptique-cvc`, v: 2,
-      grid: { show: true, size: 5, style: `dots`, snap: true, color: `#7b8794` },
+      grid: { show: true, size: 5, style: `dots`, snap: true, color: `#7b8794`, opacity: 0.8 },
       logo: null, pages: [pg], cur: 0, sheet: pg.sheet, tb: pg.tb, objs: pg.objs, customSyms: [], seq: 1
     };
   }
@@ -444,6 +444,7 @@
 
   /* ---------- Objets ---------- */
   function objShapes(o, doc, opt) {
+    if (o.off) return [];
     if (o.type === `symbol`) return symShapes(o, opt);
     if (o.type === `line`) return lineShapes(o, opt);
     if (o.type === `rect`) return rectShapes(o, opt);

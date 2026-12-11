@@ -53,6 +53,8 @@
     undo: `<path d="M9 8L5 12l4 4"/><path d="M5 12h9a5 5 0 010 10h-2" transform="translate(0,-4)"/>`,
     redo: `<path d="M15 8l4 4-4 4"/><path d="M19 12h-9a5 5 0 000 10h2" transform="translate(0,-4)"/>`,
     grid: `<path d="M4 4h16v16H4zM4 9.300h16M4 14.700h16M9.300 4v16M14.700 4v16"/>`,
+    gdots: `<path d="M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01" stroke-width="3"/>`,
+    goff: `<path d="M4 4h16v16H4zM4 9.300h16M4 14.700h16M9.300 4v16M14.700 4v16" opacity=".55"/><path d="M3 21L21 3" stroke-width="2.200"/>`,
     magnet: `<path d="M6 4v8a6 6 0 0012 0V4h-4v8a2 2 0 01-4 0V4z"/><path d="M6 8h4M14 8h4"/>`,
     ortho: `<path d="M5 19V5h14"/><path d="M5 19h6M19 5v6"/>`,
     zin: `<circle cx="11" cy="11" r="6"/><path d="M16 16l5 5M11 8v6M8 11h6"/>`,
@@ -349,13 +351,14 @@
   function buildToolbar() {
     const tb = $(`#topbar`);
     const btn = (id, ic, title, label) => `<button class="tb" data-act="${id}" title="${title}" aria-label="${title}">${icon(ic)}${label ? `<span>${label}</span>` : ``}</button>`;
-    const menu = (id, ic, title, label) => `<button class="tb" data-menu="${id}" title="${title}" aria-label="${title}">${icon(ic)}<span>${label}</span>${icon(`caret`, `caret`)}</button>`;
+    const menu = (id, ic, title) => `<button class="tb" data-menu="${id}" title="${title}" aria-label="${title}">${icon(ic)}${icon(`caret`, `caret`)}</button>`;
+    const split = (act, mid, ic, title, mtitle) => `<span class="split"><button class="tb" data-act="${act}" title="${title}" aria-label="${title}">${icon(ic)}</button><button class="tb tbc" data-menu="${mid}" title="${mtitle}" aria-label="${mtitle}">${icon(`caret`, `caret`)}</button></span>`;
     tb.innerHTML = [
-      menu(`file`, `file`, `Fichier`, `Fichier`),
-      menu(`sheet`, `sheet`, `Format et orientation de la feuille`, `Feuille`),
-      btn(`titleblock`, `tb`, `Cartouche`, `Cartouche`),
-      btn(`legend`, `legend`, `Légende automatique`, `Légende`),
-      btn(`table`, `table`, `Tableau récapitulatif des équipements`, `Tableau`),
+      menu(`file`, `file`, `Fichier : ouvrir, enregistrer, exporter`),
+      menu(`sheet`, `sheet`, `Format et orientation de la feuille`),
+      split(`titleblock`, `mtb`, `tb`, `Afficher ou masquer le cartouche`, `Options du cartouche`),
+      split(`legend`, `mleg`, `legend`, `Afficher ou masquer la légende`, `Options de la légende`),
+      split(`table`, `mtab`, `table`, `Afficher ou masquer le tableau récapitulatif`, `Options du tableau`),
       `<i class="sep"></i>`,
       TOOLS.map((t) => `<button class="tb" data-tool="${t[0]}" title="${t[1]}" aria-label="${t[1]}">${icon(t[0])}</button>`).join(``),
       `<i class="sep"></i>`,
@@ -368,7 +371,8 @@
       `<select id="selD" title="Style du trait" aria-label="Style du trait"><option value="solid">Continu</option><option value="dash">Tirets</option><option value="dot">Pointillé</option><option value="dashdot">Tiret-point</option></select>`,
       `<select id="selA" title="Flèche de sens d'écoulement" aria-label="Flèche"><option value="none">Sans flèche</option><option value="end">Flèche à la fin</option><option value="start">Flèche au début</option><option value="both">Deux flèches</option><option value="mid">Flèche au milieu</option></select>`,
       `<i class="sep"></i>`,
-      menu(`grid`, `grid`, `Réglage de la grille`, `Grille`),
+      `<span class="split"><button class="tb" data-act="gridcycle" id="btnGrid" title="Grille : un clic change entre grille, points et masquée"></button><button class="tb tbc" data-menu="grid" title="Réglages de la grille" aria-label="Réglages de la grille">${icon(`caret`, `caret`)}</button></span>`,
+      `<input type="range" id="gridop" min="10" max="100" step="5" title="Intensité de la grille ou des points" aria-label="Intensité de la grille">`,
       btn(`snapgrid`, `magnet`, `Aimanter à la grille`),
       btn(`magnet`, `rect`, `Aimanter aux points de raccordement`),
       btn(`ortho`, `ortho`, `Traits orthogonaux (Maj pour inverser)`)
@@ -386,6 +390,8 @@
     $(`#selW`).addEventListener(`change`, (e) => styleChange({ w: parseFloat(e.target.value) }));
     $(`#selD`).addEventListener(`change`, (e) => styleChange({ dash: e.target.value }));
     $(`#selA`).addEventListener(`change`, (e) => styleChange({ arrow: e.target.value }));
+    $(`#gridop`).addEventListener(`input`, (e) => { doc.grid.opacity = parseInt(e.target.value, 10) / 100; updateGrid(); });
+    $(`#gridop`).addEventListener(`change`, () => commit());
     document.addEventListener(`pointerdown`, (e) => { if (!e.target.closest(`.pop`) && !e.target.closest(`[data-menu]`)) closeMenu(); }, true);
   }
 
@@ -395,9 +401,15 @@
     else if (id === `redo`) redo();
     else if (id === `rotate`) rotateSel(90);
     else if (id === `mirror`) mirrorSel();
-    else if (id === `titleblock`) openTitleBlock();
+    else if (id === `titleblock`) { doc.tb.show = !doc.tb.show; commit(); renderSheet(); syncToolbar(); }
+    else if (id === `tbedit`) { if (!doc.tb.show) { doc.tb.show = true; commit(); renderSheet(); syncToolbar(); } openTitleBlock(); }
     else if (id === `legend`) toggleLegend();
     else if (id === `table`) toggleTable();
+    else if (id === `legedit`) editObjOf(`legend`);
+    else if (id === `legdel`) deleteObjOf(`legend`);
+    else if (id === `tabedit`) editObjOf(`table`);
+    else if (id === `tabdel`) deleteObjOf(`table`);
+    else if (id === `gridcycle`) cycleGrid();
     else if (id === `snapgrid`) { doc.grid.snap = !doc.grid.snap; commit(); syncToolbar(); }
     else if (id === `magnet`) { opts.magnet = !opts.magnet; syncToolbar(); }
     else if (id === `ortho`) { opts.ortho = !opts.ortho; syncToolbar(); }
@@ -427,6 +439,16 @@
     $$(`[data-tool]`).forEach((b) => b.classList.toggle(`on`, b.dataset.tool === tool));
     const set = (id, on) => { const b = $(`[data-act=${id}]`); if (b) b.classList.toggle(`on`, on); };
     set(`snapgrid`, doc.grid.snap); set(`magnet`, opts.magnet); set(`ortho`, opts.ortho);
+    set(`titleblock`, doc.tb.show);
+    const lg = doc.objs.find((o) => o.type === `legend`), tbl = doc.objs.find((o) => o.type === `table`);
+    set(`legend`, !!lg && !lg.off); set(`table`, !!tbl && !tbl.off);
+    const gm = gridMode(), gb = $(`#btnGrid`);
+    if (gb) {
+      gb.innerHTML = icon(gm === `squares` ? `grid` : (gm === `dots` ? `gdots` : `goff`));
+      gb.classList.toggle(`on`, gm !== `off`);
+    }
+    const go = $(`#gridop`);
+    if (go) { go.disabled = gm === `off`; if (document.activeElement !== go) go.value = String(Math.round((doc.grid.opacity === undefined ? 0.8 : doc.grid.opacity) * 100)); }
     const u = $(`[data-act=undo]`), r = $(`[data-act=redo]`);
     if (u) u.disabled = hist.i <= 0;
     if (r) r.disabled = hist.i >= hist.stack.length - 1;
@@ -462,6 +484,12 @@
         mi(`pdf`, multi ? `Exporter en PDF (toutes les feuilles)` : `Exporter en PDF (vectoriel)`) + (multi ? mi(`pdf1`, `Exporter en PDF (feuille courante)`) : ``) +
         mi(`svg`, `Exporter en SVG (feuille courante)`) + mi(`png`, `Exporter en PNG (feuille courante)`) + `<hr>` + mi(`importsvg`, `Importer un picto SVG…`);
       pop.addEventListener(`click`, (e) => { const a = e.target.closest(`[data-act]`); if (a) act(a.dataset.act); });
+    } else if (id === `mtb` || id === `mleg` || id === `mtab`) {
+      const ex = id === `mleg` ? doc.objs.find((o) => o.type === `legend`) : (id === `mtab` ? doc.objs.find((o) => o.type === `table`) : null);
+      pop.innerHTML = id === `mtb` ? mi(`tbedit`, `Modifier le cartouche…`)
+        : (id === `mleg` ? mi(`legedit`, ex ? `Modifier la légende` : `Créer la légende`) + (ex ? mi(`legdel`, `Supprimer la légende`) : ``)
+          : mi(`tabedit`, ex ? `Modifier le tableau` : `Créer le tableau`) + (ex ? mi(`tabdel`, `Supprimer le tableau`) : ``));
+      pop.addEventListener(`click`, (e) => { const a = e.target.closest(`[data-act]`); if (a) act(a.dataset.act); });
     } else if (id === `sheet`) buildSheetPop();
     else if (id === `grid`) buildGridPop();
     else if (id === `color`) buildColorPop();
@@ -489,6 +517,15 @@
       if (k === `format`) $(`[data-custom]`, pop).hidden = v !== `custom`;
       commit(); renderSheet(); renderAll(); fitSheet();
     });
+  }
+  function gridMode() { const g = doc.grid; return !g.show ? `off` : (g.style === `squares` ? `squares` : `dots`); }
+  function cycleGrid() {
+    const g = doc.grid, m = gridMode();
+    if (m === `squares`) { g.show = true; g.style = `dots`; }
+    else if (m === `dots`) { g.show = false; }
+    else { g.show = true; g.style = `squares`; }
+    updateGrid(); commit(); syncToolbar();
+    toast(`Grille : ` + (gridMode() === `squares` ? `quadrillage` : (gridMode() === `dots` ? `points` : `masquée`)) + `.`);
   }
   function buildGridPop() {
     const g = doc.grid;
@@ -586,12 +623,13 @@
     el.gridrect.setAttribute(`width`, pw); el.gridrect.setAttribute(`height`, ph);
     const visible = g.show && g.size * view.z >= 5;
     el.gridrect.style.display = visible ? `` : `none`;
+    el.gridrect.style.opacity = g.opacity === undefined ? 0.8 : g.opacity;
     const key = g.size + g.style + g.color + Math.round(view.z * 100);
     if (key === updateGrid.key) return;
     updateGrid.key = key;
     el.gridpat.setAttribute(`width`, g.size); el.gridpat.setAttribute(`height`, g.size);
     if (g.style === `squares`) {
-      el.gridpat.innerHTML = `<path d="M${g.size} 0H0V${g.size}" fill="none" stroke="${g.color}" stroke-width="${r2(1 / view.z * 100) / 100}" opacity="0.55"/>`;
+      el.gridpat.innerHTML = `<path d="M${g.size} 0H0V${g.size}" fill="none" stroke="${g.color}" stroke-width="${r2(1 / view.z * 100) / 100}"/>`;
     } else {
       el.gridpat.innerHTML = `<circle cx="0" cy="0" r="${r2(1.3 / view.z * 100) / 100}" fill="${g.color}"/><circle cx="${g.size}" cy="0" r="${r2(1.3 / view.z * 100) / 100}" fill="${g.color}"/><circle cx="0" cy="${g.size}" r="${r2(1.3 / view.z * 100) / 100}" fill="${g.color}"/><circle cx="${g.size}" cy="${g.size}" r="${r2(1.3 / view.z * 100) / 100}" fill="${g.color}"/>`;
     }
@@ -975,9 +1013,25 @@
   /* ============================================================
      Legende
      ============================================================ */
+  function toggleOff(ex) {
+    ex.off = !ex.off;
+    if (ex.off) sel.delete(ex.id); else sel = new Set([ex.id]);
+    commit(); renderIds([ex.id]); renderProps(); syncToolbar();
+  }
+  function editObjOf(type) {
+    const ex = doc.objs.find((o) => o.type === type);
+    if (!ex) { type === `legend` ? toggleLegend() : toggleTable(); return; }
+    if (ex.off) { ex.off = false; commit(); renderIds([ex.id]); }
+    selectIds([ex.id]); syncToolbar();
+  }
+  function deleteObjOf(type) {
+    const ex = doc.objs.find((o) => o.type === type);
+    if (!ex) return;
+    deleteIds([ex.id]); commit(); renderAll(); renderProps(); syncToolbar();
+  }
   function toggleLegend() {
     const ex = doc.objs.find((o) => o.type === `legend`);
-    if (ex) { selectIds([ex.id]); return; }
+    if (ex) { toggleOff(ex); return; }
     const [pw, ph] = M.sheetSize(doc), m = doc.sheet.margin;
     const o = addObj({ type: `legend`, x: m + 4, y: m + 4, cols: 1, colw: 80, size: 2.6, notes: {}, hidden: {}, title: `LÉGENDE` });
     const b = M.bboxObj(o, doc);
@@ -992,7 +1046,7 @@
      ============================================================ */
   function toggleTable() {
     const ex = doc.objs.find((o) => o.type === `table`);
-    if (ex) { selectIds([ex.id]); return; }
+    if (ex) { toggleOff(ex); return; }
     const m = doc.sheet.margin;
     const o = addObj({ type: `table`, x: m + 4, y: m + 4, title: `TABLEAU RÉCAPITULATIF DES ÉQUIPEMENTS`, size: 2.6, cols: M.TCOLS_DEFAULT.slice(), scope: `page`, onlyFilled: true });
     sel = new Set([o.id]);
@@ -1225,7 +1279,7 @@
     if (d.kind === `band`) {
       const b = d.rect, hit = [];
       if (b[2] - b[0] > 0.5 || b[3] - b[1] > 0.5) {
-        for (const o of doc.objs) { const ob = M.bboxObj(o, doc); if (ob[0] >= b[0] && ob[1] >= b[1] && ob[2] <= b[2] && ob[3] <= b[3]) hit.push(o.id); }
+        for (const o of doc.objs) { if (o.off) continue; const ob = M.bboxObj(o, doc); if (ob[0] >= b[0] && ob[1] >= b[1] && ob[2] <= b[2] && ob[3] <= b[3]) hit.push(o.id); }
       }
       sel = d.add ? new Set(d.base) : new Set(); selectIds(hit, true); return;
     }
@@ -1443,7 +1497,7 @@
       if (map[k]) setTool(map[k]);
       else if (k === `r`) rotateSel(e.shiftKey ? -90 : 90);
       else if (k === `m`) mirrorSel();
-      else if (k === `g`) { doc.grid.show = !doc.grid.show; updateGrid(); commit(); }
+      else if (k === `g`) cycleGrid();
       else if (k === `p`) togglePalette();
       else if (k === `o`) { opts.ortho = !opts.ortho; syncToolbar(); }
     });

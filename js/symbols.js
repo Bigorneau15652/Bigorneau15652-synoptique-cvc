@@ -319,9 +319,9 @@
   def(`sonde_temp`, `mesure`, `Sonde de température (immersion)`, `tt temperature depart retour`, sensor(`TT`), [[0, 5]]);
   def(`thermometre`, `mesure`, `Thermomètre (TH)`, `th temperature`, sensor(`TH`), [[0, 5]]);
   def(`sonde_ext`, `mesure`, `Sonde de température extérieure`, `te exterieur loi eau`, sensor(`TE`), [[0, 5]]);
-  def(`sonde_amb`, `mesure`, `Sonde de température d'ambiance`, `ambiance s amb`, sensor(`TR`), [[0, 5]]);
+  def(`sonde_amb`, `mesure`, `Sonde de température d'ambiance`, `ambiance s amb ta`, sensor(`TA`), [[0, 5]]);
   def(`sonde_gaine`, `mesure`, `Sonde de température de gaine`, `air gaine`, sensor(`TG`), [[0, 5]]);
-  def(`thermostat_ant`, `mesure`, `Thermostat de sécurité / antigel`, `antigel securite`, sensor(`TS`), [[0, 5]]);
+  def(`thermostat_ant`, `mesure`, `Thermostat antigel / de sécurité`, `antigel securite tag`, sensor(`TAG`), [[0, 5]]);
   def(`sonde_hum`, `mesure`, `Sonde d'humidité`, `hygrometrie`, sensor(`HR`), [[0, 5]]);
   def(`sonde_co2`, `mesure`, `Sonde CO2 / qualité d'air`, `qualite air`, sensor(`CO2`), [[0, 5]]);
   def(`sonde_pres`, `mesure`, `Capteur de pression`, `transmetteur pression`, sensor(`PT`), [[0, 5]]);
@@ -405,6 +405,121 @@
   def(`repere_flux`, `div`, `Départ / arrivée (continuité)`, `limite prestation raccordement origine`, [Pg([[-10, -4], [5, -4], [10, 0], [5, 4], [-10, 4]], PAP)], [[-10, 0], [10, 0]], { lab: { pos: `centre`, size: 2.4 } });
   def(`jonction`, `div`, `Point de jonction`, `te`, [Ci(0, 0, 1, INK)], [[0, 0]]);
 
+  /* ============ COMPLEMENTS ============ */
+  const El = (cx, cy, rx, ry, o) => Object.assign({ k: `E`, cx, cy, rx, ry }, o || {});
+  const zig = (x0, x1, y, h, n) => {
+    const pts = [[x0, y]];
+    const st = (x1 - x0) / n;
+    for (let i = 0; i < n; i++) pts.push([x0 + st * (i + 0.5), y + (i % 2 ? h : -h)]);
+    pts.push([x1, y]);
+    return L(pts);
+  };
+  const diamond = () => [Pg([[-5, 0], [0, -5], [5, 0], [0, 5]], PAP), L([[-2.5, -2.5], [2.5, 2.5]]), L([[2.5, -2.5], [-2.5, 2.5]])];
+  const D4 = [[-5, 0], [5, 0], [0, -5], [0, 5]];
+  const capsuleV = () => Pa(`M-5 -7.5 A5 2.5 0 0 1 5 -7.5 L5 7.5 A5 2.5 0 0 1 -5 7.5 Z`, PAP);
+
+  /* Production */
+  def(`geo_sondes`, `prod`, `Champ de sondes géothermiques`, `geothermie forage sol vertical sonde`, [Re(-10, -10, 20, 20, PAP), L([[-6, -7], [-6, 2]]), L([[-2, -7], [-2, 2]]), L([[2, -7], [2, 2]]), L([[6, -7], [6, 2]]), Tx(`GEO`, 0, 6.5, 3, { b: 1 })], [[-5, -10], [5, -10]]);
+  def(`cheminee`, `prod`, `Conduit de fumée / cheminée`, `evacuation fumees ventouse conduit`, [Re(-3, -10, 6, 20, PAP), Pg([[0, -8], [-2, -4], [2, -4]], INK)], [[0, 10]]);
+
+  /* Stockage */
+  def(`citerne`, `stock`, `Cuve / citerne (fioul, gaz)`, `fioul gaz propane stockage combustible`, [Pa(`M-8 -5 H8 A5 5 0 0 1 8 5 H-8 A5 5 0 0 1 -8 -5 Z`, PAP)], [[0, -5], [0, 5], [-13, 0], [13, 0]]);
+  def(`ballon_solaire`, `stock`, `Ballon solaire (bi-serpentin)`, `eau chaude sanitaire solaire ballon`, [cyl(), Tx(`SOL`, 0, -4, 3.2, { b: 1 }), L([[-6, 0], [6, 2], [-6, 4], [6, 6], [-6, 8]])], cylPorts);
+  def(`ballon_froid`, `stock`, `Ballon tampon eau glacée`, `inertie froid stockage eau glacee`, [cyl(), Tx(`BTF`, 0, 0, 3.4, { b: 1 })], cylPorts);
+  def(`vase_sanitaire`, `stock`, `Vase d'expansion sanitaire`, `vase expansion eau chaude sanitaire ecs`, [Ci(0, 0, 8, PAP), Pa(`M-8 0 A8 8 0 0 1 8 0 Z`, INK), Tx(`S`, 0, 4, 3.2, { b: 1 })], [[0, 8]]);
+  def(`dosage`, `stock`, `Pot de dosage / traitement d'eau`, `inhibiteur dosage traitement chimique pot a bouchon`, [Re(-7, -6, 14, 12, PAP), Tx(`DOS`, 0, 0, 3.4, { b: 1 })], [[-7, 0], [7, 0]]);
+  def(`osmoseur`, `stock`, `Osmoseur / déminéralisation`, `osmose demineralisation traitement eau`, [Re(-8, -8, 16, 16, PAP), Tx(`OSM`, 0, 0, 3.6, { b: 1 })], [[-8, 0], [8, 0]]);
+
+  /* Pompes */
+  def(`pompe_relevage`, `pompes`, `Pompe de relevage / immergée`, `eaux usees condensats puisard immergee`, [Ci(0, 0, 5, PAP), Pg([[-3, 3], [0, -3.5], [3, 3]])], [[0, 5], [0, -5]]);
+  def(`pompe_doseuse`, `pompes`, `Pompe doseuse`, `dosage injection produit traitement`, [L([[-5, 0], [-3.5, 0]]), L([[3.5, 0], [5, 0]]), Ci(0, 0, 3.5, PAP), Tx(`D`, 0, 0, 3.6)], LR);
+
+  /* Robinetterie */
+  def(`v_4voies`, `vannes`, `Vanne 4 voies manuelle`, `melange repartition quatre voies`, diamond(), D4);
+  def(`v_flotteur`, `vannes`, `Robinet à flotteur`, `niveau cuve bache remplissage`, [bow(), L([[0, 0], [0, -4]]), L([[0, -4], [7, -7]]), Ci(9, -7.5, 2.2, PAP)], LR);
+  def(`groupe_secu`, `vannes`, `Groupe de sécurité (chauffe-eau)`, `soupape clapet ballon eau chaude sanitaire securite`, [bow(), L([[0, 0], [0, 5]]), Pg([[-3, 5], [3, 5], [0, 9]], PAP), L([[0, 9], [0, 12]])], [[-5, 0], [5, 0], [0, 12]]);
+
+  /* Accessoires */
+  def(`piquage_te`, `acc`, `Té / piquage`, `tuyauterie derivation raccord`, [L([[-5, 0], [5, 0]]), L([[0, 0], [0, 5]])], [[-5, 0], [5, 0], [0, 5]]);
+  def(`coude`, `acc`, `Coude 90°`, `tuyauterie changement direction raccord`, [L([[-5, 0], [0, 0], [0, 5]])], [[-5, 0], [0, 5]]);
+  def(`point_fixe`, `acc`, `Point fixe (tuyauterie)`, `ancrage dilatation support`, [L([[-5, 0], [5, 0]]), L([[-1.5, -4], [-1.5, 4]]), L([[1.5, -4], [1.5, 4]]), Ci(0, 0, 1.4, INK)], LR);
+  def(`point_coulissant`, `acc`, `Support coulissant (guidage)`, `guide dilatation support patin`, [L([[-5, 0], [5, 0]]), Re(-2, -3, 4, 6)], LR);
+
+  /* Vannes motorisees et regulation */
+  def(`v4v_motor`, `reg`, `Vanne 4 voies motorisée`, `melange repartition regulation servomoteur quatre voies`, [diamond(), L([[0, -5], [0, -7]]), Ci(0, -10, 3, PAP), Tx(`M`, 0, -10, 3.2)], D4);
+  def(`limiteur_debit`, `reg`, `Limiteur / régulateur de débit`, `debit constant autoflow regulation`, [bow(), L([[0, 0], [0, -4]]), Re(-3, -8, 6, 4, PAP), Tx(`Q`, 0, -6, 2.8)], LR);
+
+  /* Mesure */
+  def(`thermostat_amb`, `mesure`, `Thermostat d'ambiance`, `consigne ambiance regulation locale`, [Re(-4, -4, 8, 8, PAP), Tx(`T`, 0, 0, 3.6), L([[0, 4], [0, 5]])], [[0, 5]]);
+  def(`sonde_reprise`, `mesure`, `Sonde de température de reprise (air)`, `tr reprise air extrait`, sensor(`TR`), [[0, 5]]);
+  def(`sonde_soufflage`, `mesure`, `Sonde de température de soufflage (air)`, `ts soufflage air neuf`, sensor(`TS`), [[0, 5]]);
+  def(`detecteur_presence`, `mesure`, `Détecteur de présence`, `pir mouvement occupation`, sensor(`PIR`), [[0, 5]]);
+  def(`detecteur_fumee`, `mesure`, `Détecteur de fumée`, `incendie ssi`, sensor(`DF`), [[0, 5]]);
+  def(`contacteur_niveau`, `mesure`, `Contrôleur de niveau`, `niveau bas haut flotteur`, sensor(`LS`), [[0, 5]]);
+  def(`sonde_vitesse_air`, `mesure`, `Sonde de débit / vitesse d'air`, `anemometre debit air`, sensor(`QT`), [[0, 5]]);
+  def(`sonde_lux`, `mesure`, `Sonde de luminosité`, `eclairement lumiere`, sensor(`LUX`), [[0, 5]]);
+  def(`contact_fenetre`, `mesure`, `Contact d'ouverture de fenêtre`, `ouvrant detecteur fenetre`, sensor(`FEN`), [[0, 5]]);
+  def(`cpt_froid`, `mesure`, `Compteur d'énergie frigorifique`, `calorimetre froid kwh eau glacee`, [Ci(0, 0, 5, PAP), Tx(`kWh`, 0, 0, 2.6), Tx(`FROID`, 0, -7.5, 2.2)], LR);
+  def(`cpt_eau_chaude`, `mesure`, `Compteur d'eau chaude sanitaire`, `ecs m3 impulsion divisionnaire`, [Ci(0, 0, 5, PAP), Tx(`m³`, 0, 0, 3.2), Tx(`ECS`, 0, -7.5, 2.2)], LR);
+  def(`cpt_eau_froide`, `mesure`, `Compteur d'eau froide`, `ef m3 impulsion divisionnaire`, [Ci(0, 0, 5, PAP), Tx(`m³`, 0, 0, 3.2), Tx(`EF`, 0, -7.5, 2.2)], LR);
+  def(`cpt_elec_tri`, `mesure`, `Compteur électrique triphasé (modulaire)`, `countis divisionnaire kwh impulsion`, [Re(-5, -5, 10, 10, PAP), Tx(`kWh`, 0, -1, 2.6), Tx(`3~`, 0, 2.6, 2.2)], [[0, -5], [0, 5]]);
+
+  /* Emission */
+  def(`aerotherme`, `emis`, `Aérotherme`, `chauffage air chaud atelier gaz eau`, [Re(-10, -8, 20, 16, PAP), zig(-8, 8, -5, 2, 8), fan(0, 2.5, 4.5)], [[-5, 8], [5, 8]]);
+  def(`rideau_air`, `emis`, `Rideau d'air`, `porte entree air chaud`, [Re(-12, -4, 24, 8, PAP), Ci(-7, 0, 2.5), Ci(0, 0, 2.5), Ci(7, 0, 2.5)], [[-12, 0], [12, 0]]);
+  def(`radiateur_elec`, `emis`, `Radiateur électrique / convecteur`, `emetteur electrique resistance`, [Re(-10, -5, 20, 10, PAP), zig(-7, 7, 0, 3, 6)], [[0, 5]]);
+
+  /* Aeraulique */
+  def(`vav`, `air`, `Boîte à débit variable (VAV)`, `vav terminal debit air variable`, [Re(-8, -5, 16, 10, PAP), L([[-4, -3.5], [4, 3.5]]), Tx(`VAV`, 0, -7.5, 2.4)], [[-8, 0], [8, 0]]);
+  def(`cav`, `air`, `Boîte à débit constant (CAV)`, `cav terminal debit air constant`, [Re(-8, -5, 16, 10, PAP), L([[-4, -3.5], [4, 3.5]]), Tx(`CAV`, 0, -7.5, 2.4)], [[-8, 0], [8, 0]]);
+  def(`vent_axial`, `air`, `Ventilateur hélicoïde (axial)`, `helicoide soufflage extraction en gaine`, [Re(-7, -5, 14, 10, PAP), El(0, 0, 2.2, 4.2), L([[-7, 0], [-2.2, 0]]), L([[2.2, 0], [7, 0]])], [[-7, 0], [7, 0]]);
+  def(`vent_desenfumage`, `air`, `Ventilateur de désenfumage`, `desenfumage ssi extraction fumees`, [fan(0, 0, 5), Tx(`DES`, 0, -7.5, 2.2)], LR);
+  def(`melange`, `air`, `Caisson de mélange d'air`, `air neuf recycle melange registres`, [Re(-10, -8, 20, 16, PAP), L([[-7, -6], [0, 0]]), L([[7, -6], [0, 0]]), L([[0, 0], [0, 6]])], [[-5, -8], [5, -8], [0, 8]]);
+  def(`clapet_air_retour`, `air`, `Clapet anti-retour d'air`, `non retour gaine`, [Re(-5, -5, 10, 10, PAP), Pg([[-3, -3], [3, 0], [-3, 3]]), L([[3, -3.5], [3, 3.5]])], LR);
+  def(`volet_desenf`, `air`, `Volet de désenfumage`, `desenfumage ssi vd`, [Re(-5, -5, 10, 10, PAP), L([[-3.5, -3.5], [3.5, 3.5]]), Tx(`VD`, 0, -7.5, 2.4)], LR);
+  def(`gaine_souple`, `air`, `Gaine souple`, `conduit flexible raccordement`, [Pa(`M-8 0 Q-6.5 -3 -5 0 T-2 0 T1 0 T4 0 T7 0 L8 0`)], [[-8, 0], [8, 0]]);
+  def(`deshumidificateur`, `air`, `Déshumidificateur`, `assechement dh condensation`, [Re(-5, -10, 10, 20, PAP), Tx(`DH`, 0, 0, 3.4, { b: 1 })], [[-5, 0], [5, 0]]);
+  def(`batt_dx`, `air`, `Batterie à détente directe`, `dx drv frigorifique batterie`, batt(`DX`), battPorts);
+  def(`hotte`, `air`, `Hotte`, `extraction cuisine laboratoire`, [Pg([[-8, 4], [8, 4], [4, -4], [-4, -4]], PAP), L([[0, -4], [0, -8]])], [[0, -8]]);
+  def(`grille_transfert`, `air`, `Grille de transfert / de reprise`, `porte mur transfert air`, [Re(-6, -4, 12, 8, PAP), L([[-6, -1.3], [6, -1.3]]), L([[-6, 1.3], [6, 1.3]])], [[0, -4], [0, 4]]);
+
+  /* Frigorifique */
+  def(`v4v_frigo`, `frigo`, `Vanne 4 voies (inversion de cycle)`, `inversion cycle pac reversible chaud froid`, [Re(-6, -5, 12, 10, PAP), L([[-3, -5], [3, 5]]), L([[3, -5], [-3, 5]], DSH)], [[-3, -5], [3, -5], [-3, 5], [3, 5]]);
+  def(`ev_frigo`, `frigo`, `Électrovanne frigorifique`, `solenoide liquide frigorifique`, [bow(), L([[0, 0], [0, -4]]), Re(-3, -8, 6, 4, PAP), L([[-3, -4], [3, -8]])], LR);
+  def(`detendeur_elec`, `frigo`, `Détendeur électronique`, `eev frigorifique moteur pas a pas`, [bow(), motor()], LR);
+  def(`sep_huile`, `frigo`, `Séparateur d'huile`, `frigorifique huile compresseur`, [capsuleV(), Tx(`SH`, 0, 0, 3, { b: 1 })], [[0, -10], [0, 10]]);
+  def(`accumulateur`, `frigo`, `Bouteille anti-coup de liquide (accumulateur)`, `frigorifique aspiration`, [capsuleV(), Tx(`AC`, 0, 0, 3, { b: 1 })], [[0, -10], [0, 10]]);
+  def(`pressostat_hpbp`, `frigo`, `Pressostat HP/BP combiné`, `hp bp securite frigorifique`, sensor(`HP/BP`), [[0, 5]]);
+
+  /* Sanitaire et incendie */
+  def(`wc`, `sanit`, `WC`, `cuvette toilettes appareil sanitaire`, [Re(-4, -8, 8, 4, PAP), El(0, 0, 4, 5, PAP)], [[0, -8]]);
+  def(`douche`, `sanit`, `Douche`, `appareil sanitaire pomme`, [L([[0, -6], [0, -4]]), Pg([[-4, -4], [4, -4], [2, 0], [-2, 0]], PAP), L([[-2, 2], [-2, 4]]), L([[0, 2], [0, 4]]), L([[2, 2], [2, 4]])], [[0, -6]]);
+  def(`sprinkler`, `sanit`, `Tête de sprinkler`, `incendie extinction automatique`, [L([[0, -6], [0, -3.5]]), Ci(0, 0, 3.5, PAP), L([[-2, 0], [2, 0]]), L([[0, -2], [0, 2]])], [[0, -6]]);
+  def(`station_relevage`, `sanit`, `Station de relevage (eaux usées)`, `eaux usees refoulement poste`, [Re(-8, -8, 16, 16, PAP), Tx(`SR`, 0, -1.5, 4.5, { b: 1 }), Tx(`relevage`, 0, 5, 2.4)], [[-8, 0], [8, 0]]);
+
+  /* Electricite et GTB */
+  def(`passerelle`, `elec`, `Passerelle / concentrateur (M-Bus, Modbus)`, `gateway mbus modbus bacnet lon`, [Re(-8, -5, 16, 10, PAP), Tx(`GW`, 0, 0, 3.6, { b: 1 })], [[0, -5], [0, 5]]);
+  def(`module_es`, `elec`, `Module d'entrées / sorties`, `io entrees sorties extension`, [Re(-8, -5, 16, 10, PAP), Tx(`E/S`, 0, 0, 3.4, { b: 1 })], [[0, -5], [0, 5]]);
+  def(`switch_reseau`, `elec`, `Commutateur réseau (switch)`, `ethernet reseau ip`, [Re(-8, -4, 16, 8, PAP), Tx(`SW`, 0, 0, 3.4, { b: 1 })], [[-8, 0], [8, 0]]);
+  def(`centrale_mesure`, `elec`, `Centrale de mesure électrique`, `diris socomec multimetre puissance`, [Re(-8, -5, 16, 10, PAP), Tx(`CM`, 0, 0, 3.6, { b: 1 })], [[0, -5], [0, 5]]);
+  def(`armoire_gtb`, `elec`, `Armoire GTB`, `automates coffret supervision gtb`, [Re(-8, -10, 16, 20, PAP), Tx(`GTB`, 0, 0, 3.6, { b: 1 })], [[0, 10]]);
+  def(`panneau_pv`, `elec`, `Panneau photovoltaïque`, `solaire pv photovoltaique production electricite`, [Re(-10, -6, 20, 12, PAP), L([[-3.33, -6], [-3.33, 6]]), L([[3.33, -6], [3.33, 6]]), L([[-10, 0], [10, 0]])], [[0, 6]]);
+  def(`transfo`, `elec`, `Transformateur`, `tension poste`, [Ci(-3, 0, 4.5, PAP), Ci(3, 0, 4.5)], [[-7.5, 0], [7.5, 0]]);
+  def(`disjoncteur`, `elec`, `Disjoncteur / interrupteur`, `protection coupure sectionneur`, [L([[-5, 0], [-2, 0]]), L([[-2, 0], [3, -4]]), L([[3, 0], [5, 0]])], LR);
+
+  /* Corrections de libelles et mots cles de recherche (abreviations courantes) */
+  const KW_EXTRA = {
+    chaudiere: `chaudiere murale gaz naturel`, pac_air_eau: `aerothermie pompe a chaleur air eau`, pac_eau_eau: `geothermie pompe a chaleur eau eau`,
+    groupe_froid: `eau glacee production froid`, rcu: `reseau urbain sous station primaire`, ballon_ecs: `ecs`, circ_bouclage: `ecs boucle`,
+    echangeur_plaques: `sous station primaire secondaire`, vase_membrane: `vase expansion chauffage`, cta: `cta double flux`,
+    vc: `ventilo convecteur`, split_int: `drv vrv climatisation`, split_ext: `drv vrv climatisation`,
+    ddc: `ecy eclypse controleur automate distech`, superviseur: `niagara n3 n4 distech supervision`,
+    cpt_elec: `countis e43 e44 diris g30 a10 a30 m70`, cpt_energie: `compteur chaleur calories`, cpt_eau: `compteur eau froide`,
+    v_equil: `stad`, v_equil_bride: `staf`, reg_dp: `stap`, repere_flux: `renvoi feuille suite continuite`, bulle: `numero repere compteur`,
+    sonde_gaine: `tg conduit`, filtre_tamis: `y tamis`, disconnecteur: `ba anti retour sanitaire`
+  };
+  for (const id in KW_EXTRA) { const d = SYM.byId[id]; if (d) { d.kw = d.kw + ` ` + KW_EXTRA[id]; d.search = norm(d.name + ` ` + d.kw); } }
+
   /* ---------- Pictos importes depuis un fichier SVG ---------- */
   function parseTransform(t) {
     let m = [1, 0, 0, 1, 0, 0];
@@ -486,6 +601,41 @@
     return { id, cat: `custom`, name, kw: `svg importe personnalise`, shapes, ports: [[-hw, 0], [hw, 0], [0, -hh], [0, hh]], custom: true };
   }
 
+  /* Verifie et nettoie la definition d un picto personnalise lue dans un fichier
+     (bibliotheque importee, dessin enregistre) avant de l enregistrer. */
+  function cleanSym(c) {
+    if (!c || typeof c !== `object`) return null;
+    const id = String(c.id || ``);
+    if (!/^[A-Za-z0-9_]{1,60}$/.test(id)) return null;
+    const num = (v) => (typeof v === `number` && isFinite(v) ? v : null);
+    const shapes = [];
+    for (const sh of (Array.isArray(c.shapes) ? c.shapes : [])) {
+      if (sh && sh.t) {
+        const x = num(sh.x), y = num(sh.y), sz = num(sh.s);
+        if (x === null || y === null || sz === null) continue;
+        shapes.push({ t: 1, txt: String(sh.txt || ``).slice(0, 40), x, y, s: sz, b: !!sh.b });
+        continue;
+      }
+      if (!sh || !Array.isArray(sh.c)) continue;
+      const cmds = [];
+      let ok = true;
+      for (const a of sh.c) {
+        if (!Array.isArray(a) || !/^[MLCZ]$/.test(a[0])) { ok = false; break; }
+        const need = a[0] === `C` ? 7 : (a[0] === `Z` ? 1 : 3);
+        if (a.length !== need) { ok = false; break; }
+        for (let i = 1; i < a.length; i++) if (num(a[i]) === null) ok = false;
+        if (!ok) break;
+        cmds.push(a.slice());
+      }
+      if (!ok || !cmds.length) continue;
+      shapes.push({ c: cmds, f: sh.f === `paper` || sh.f === `ink` ? sh.f : null, m: Math.max(0.2, Math.min(6, num(sh.m) || 1)), dash: sh.dash === `d` ? `d` : null });
+    }
+    if (!shapes.length) return null;
+    const ports = (Array.isArray(c.ports) ? c.ports : []).filter((q) => Array.isArray(q) && num(q[0]) !== null && num(q[1]) !== null).slice(0, 24).map((q) => [q[0], q[1]]);
+    return { id, cat: `custom`, name: String(c.name || id).slice(0, 80), kw: String(c.kw || ``).slice(0, 200), shapes, ports, custom: true };
+  }
+
+  SYM.clean = cleanSym;
   SYM.fromSvg = fromSvg;
   SYM.addCustom = (d) => register(d);
   SYM.removeCustom = (id) => {

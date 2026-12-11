@@ -166,7 +166,11 @@ body.pal-closed #paltoggle { right: 0; }
 /* ---------- Palette ---------- */
 #palette { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; z-index: 10; }
 #palette .ph { padding: 10px; border-bottom: 1px solid var(--line); }
-#palette #q { width: 100%; height: 32px; border: 1px solid var(--line); border-radius: 7px; padding: 0 10px; background: var(--panel2); }
+#palette .srow { display: flex; gap: 6px; }
+#palette .srow button { width: 32px; height: 32px; flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--panel2); padding: 0; display: grid; place-items: center; }
+#palette .srow button:hover { background: var(--accent-soft); border-color: var(--accent); }
+#palette .srow svg { width: 16px; height: 16px; fill: none; stroke: var(--text); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#palette #q { flex: 1; min-width: 0; width: 100%; height: 32px; border: 1px solid var(--line); border-radius: 7px; padding: 0 10px; background: var(--panel2); }
 #palette #q:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); background: #fff; }
 #plist { flex: 1; overflow-y: auto; padding: 4px 8px 10px; }
 #plist details { border-bottom: 1px solid var(--line); }
@@ -189,9 +193,31 @@ body.pal-closed #paltoggle { right: 0; }
 #plist .tile .del { position: absolute; top: 1px; right: 2px; border: 0; background: transparent; color: var(--muted); font-size: 14px; line-height: 1; padding: 0 3px; }
 #plist .tile .del:hover { color: var(--danger); }
 #plist .empty { padding: 14px 6px; color: var(--muted); }
+#plist .rescount { padding: 8px 4px 2px; color: var(--muted); font-size: 11.5px; }
+#plist .tile .star { position: absolute; top: 1px; left: 2px; border: 0; background: transparent; padding: 1px; opacity: 0; line-height: 0; }
+#plist .tile:hover .star, #plist .tile .star.on { opacity: 1; }
+#plist .tile .star svg { width: 13px; height: 13px; height: 13px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; }
+#plist .tile .star.on svg { fill: #f5b301; stroke: #c98e00; }
+#plist .tile .star:hover svg { stroke: #c98e00; }
+#plist .tile .ren { position: absolute; top: 1px; right: 16px; border: 0; background: transparent; padding: 1px; line-height: 0; }
+#plist .tile .ren svg { width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; }
+#plist .tile .ren:hover svg { stroke: var(--accent); }
+#plist.list .grid { grid-template-columns: 1fr; gap: 3px; }
+#plist.list .tile { flex-direction: row; align-items: center; min-height: 36px; padding: 3px 34px 3px 24px; gap: 8px; }
+#plist.list .tile svg { width: 56px; height: 28px; flex: none; }
+#plist.list .tile span { text-align: left; font-size: 11.5px; flex: 1; }
+#plist.list .tile .star { top: 50%; transform: translateY(-50%); }
+#plist.list .tile .ren, #plist.list .tile .del { top: 50%; transform: translateY(-50%); }
+#ppreview { position: fixed; z-index: 60; width: 250px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(20, 30, 45, .25); padding: 10px 12px; pointer-events: none; }
+#ppreview .pvsvg svg { width: 100%; height: 130px; display: block; background: #fafbfd; border-radius: 6px; }
+#ppreview b { display: block; margin-top: 8px; font-size: 13px; }
+#ppreview small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
 #palette .pf { padding: 10px; border-top: 1px solid var(--line); }
 #palette .pf button { width: 100%; height: 32px; border: 1px dashed #98a2ae; border-radius: 7px; background: var(--panel2); }
-#palette .pf button:hover { border-color: var(--accent); background: var(--accent-soft); }
+#palette .pf .pf2 { display: flex; gap: 6px; margin-top: 6px; }
+#palette .pf .pf2 button { flex: 1; height: 28px; font-size: 11.5px; border-style: solid; border-color: var(--line); line-height: 1.1; padding: 0 4px; }
+#palette .pf button:disabled { opacity: .5; cursor: default; }
+#palette .pf button:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
 
 /* ---------- Fenetres ---------- */
 #modal { position: fixed; inset: 0; background: rgba(20, 30, 45, .45); z-index: 100; display: flex; align-items: center; justify-content: center; }
